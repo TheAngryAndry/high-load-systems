@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://poker.example.invalid/schemas/hand-closed",
+  "title": "HandClosed",
+  "$comment": "x-scenarios: S3,S5; topic hand-closed.v1; partition key table_id; event_id дедуплицируется. Карты не передаются.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "table_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "hand_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "table_sequence": {
+      "type": "integer",
+      "format": "int64",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "training": {
+      "type": "boolean"
+    },
+    "participants": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "maxItems": 6
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    }
+  },
+  "required": [
+    "event_id",
+    "table_id",
+    "hand_id",
+    "table_sequence",
+    "occurred_at",
+    "training",
+    "participants",
+    "schema_version"
+  ]
+}

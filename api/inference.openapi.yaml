@@ -1,0 +1,239 @@
+openapi: 3.1.1
+info:
+  title: inference
+  version: 1.0.0
+  description: Собственный HTTP адаптер перед self-hosted runtime (кандидат vLLM). Это контракт адаптера, не заявление
+    о штатном API vLLM. Внешнего fallback нет. mTLS + service token; нет инструментов/доступа к БД; max context
+    4096 токенов, max_new_tokens=256; очередь 16/2 с; повтор генерации запрещён, request_id дедуплицируется до 45
+    с.
+servers:
+- url: https://inference.internal.invalid
+security:
+- service: []
+paths:
+  /v1/generations:
+    post:
+      operationId: generate
+      x-scenarios:
+      - S3
+      responses:
+        '200':
+          description: 'SSE data: Token, finish_reason != none завершает поток; транспортный сбой — незавершённый
+            ответ'
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                x-event-schema:
+                  $ref: '#/components/schemas/Token'
+        '400':
+          description: Не повторять генерацию; отмена идемпотентна, повтор по 503/504
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Не повторять генерацию; отмена идемпотентна, повтор по 503/504
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Не повторять генерацию; отмена идемпотентна, повтор по 503/504
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Не повторять генерацию; отмена идемпотентна, повтор по 503/504
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Не повторять генерацию; отмена идемпотентна, повтор по 503/504
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Не повторять генерацию; отмена идемпотентна, повтор по 503/504
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Не повторять генерацию; отмена идемпотентна, повтор по 503/504
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Generate'
+  /v1/generations/{request_id}:
+    delete:
+      operationId: cancel
+      x-scenarios:
+      - S3
+      responses:
+        '200':
+          description: Отмена принята
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Empty'
+        '400':
+          description: Не повторять генерацию; отмена идемпотентна, повтор по 503/504
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Не повторять генерацию; отмена идемпотентна, повтор по 503/504
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Не повторять генерацию; отмена идемпотентна, повтор по 503/504
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Не повторять генерацию; отмена идемпотентна, повтор по 503/504
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Не повторять генерацию; отмена идемпотентна, повтор по 503/504
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Не повторять генерацию; отмена идемпотентна, повтор по 503/504
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Не повторять генерацию; отмена идемпотентна, повтор по 503/504
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: request_id
+        in: path
+        required: true
+        schema: &id001
+          type: string
+          format: uuid
+components:
+  securitySchemes:
+    service:
+      type: http
+      scheme: bearer
+  schemas:
+    Generate:
+      type: object
+      additionalProperties: false
+      properties:
+        request_id: *id001
+        model_revision:
+          type: string
+          maxLength: 128
+        messages:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              role:
+                type: string
+                enum:
+                - system
+                - user
+                - assistant
+              content:
+                type: string
+                maxLength: 16384
+            required:
+            - role
+            - content
+          maxItems: 32
+        max_new_tokens:
+          type: integer
+          minimum: 1
+          maximum: 256
+      required:
+      - request_id
+      - model_revision
+      - messages
+      - max_new_tokens
+    Token:
+      type: object
+      additionalProperties: false
+      properties:
+        request_id: *id001
+        sequence:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+        text:
+          type: string
+          maxLength: 4096
+        finish_reason:
+          type: string
+          enum:
+          - none
+          - stop
+          - length
+          - cancelled
+          - error
+      required:
+      - request_id
+      - sequence
+      - text
+      - finish_reason
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          enum:
+          - INVALID_ARGUMENT
+          - UNAUTHENTICATED
+          - FORBIDDEN
+          - NOT_FOUND
+          - CONFLICT
+          - STALE_VERSION
+          - INSUFFICIENT_FUNDS
+          - TABLE_FULL
+          - LIMIT_EXCEEDED
+          - IDEMPOTENCY_MISMATCH
+          - EXPIRED
+          - RATE_LIMITED
+          - UNAVAILABLE
+          - DEADLINE_EXCEEDED
+        message:
+          type: string
+          maxLength: 512
+        request_id: *id001
+      required:
+      - code
+      - message
+      - request_id
+    Empty:
+      type: object
+      additionalProperties: false
+      properties: {}
+      required: []

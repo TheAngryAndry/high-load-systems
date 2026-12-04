@@ -1,0 +1,95 @@
+asyncapi: 3.0.0
+info:
+  title: gateway
+  version: 1.0.0
+  description: 'WSS /v1/events?ticket=<одноразовый ticket из restore>. Ticket не логировать; проверка Origin. Старый
+    connection_epoch закрывается кодом 4001. Клиент не отправляет игровые команды в WS: HTTP act. Защита разрыва
+    snapshot/subscribe: subscribe от версии snapshot с replay; буфер 256 событий на соединение, переполнение 4009
+    → restore. Heartbeat раз в 25 с; отсутствие pong 10 с → переподключение с jitter 0–60 с. 1008 ошибка протокола
+    без повтора, 1013 перегрузка, 1012 перезапуск — восстановление.'
+servers:
+  public:
+    host: poker.example.invalid
+    protocol: wss
+channels:
+  events:
+    address: /v1/events
+    messages:
+      TableUpdate:
+        name: TableUpdate
+        payload:
+          schemaFormat: application/schema+json;version=draft-2020-12
+          schema:
+            $ref: events/table-update.schema.json
+      Ping:
+        name: Ping
+        payload:
+          type: object
+          additionalProperties: false
+          properties:
+            type:
+              type: string
+              enum:
+              - ping
+            nonce: &id001
+              type: integer
+              format: int64
+              minimum: 0
+              maximum: 9007199254740991
+            last_versions:
+              type: array
+              maxItems: 4
+              items:
+                type: object
+                additionalProperties: false
+                required:
+                - table_id
+                - version
+                properties:
+                  table_id:
+                    type: string
+                    format: uuid
+                  version:
+                    type: integer
+                    minimum: 0
+          required:
+          - type
+          - nonce
+          - last_versions
+      Pong:
+        name: Pong
+        payload:
+          type: object
+          additionalProperties: false
+          properties:
+            type:
+              type: string
+              enum:
+              - pong
+            nonce: *id001
+          required:
+          - type
+          - nonce
+    description: 'x-scenarios: S3,S4; авторизованный персональный поток, обновление ≤ 1 KiB'
+operations:
+  sendTableUpdate:
+    action: send
+    channel:
+      $ref: '#/channels/events'
+    messages:
+    - $ref: '#/channels/events/messages/TableUpdate'
+    description: 'x-scenarios: S2,S3,S4; at-least-once до разрыва, gap → restore'
+  receivePing:
+    action: receive
+    channel:
+      $ref: '#/channels/events'
+    messages:
+    - $ref: '#/channels/events/messages/Ping'
+    description: 'x-scenarios: S4'
+  sendPong:
+    action: send
+    channel:
+      $ref: '#/channels/events'
+    messages:
+    - $ref: '#/channels/events/messages/Pong'
+    description: 'x-scenarios: S4'
