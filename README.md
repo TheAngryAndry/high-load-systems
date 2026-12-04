@@ -19,7 +19,7 @@
 
 ДЗ 1 опубликовано в `main` через [PR №2](https://github.com/TheAngryAndry/high-load-systems/pull/2). Для структуры ДЗ 2 документ перенесён в `docs/1-requirements.md`; `HW1.md` сохраняет ссылку на него. Исходная редакция ДЗ 1 находится в `docs/homework/hw-1.md`.
 
-Комплект ДЗ 2 публикуется в [ветке codex/homework-2](https://github.com/TheAngryAndry/high-load-systems/tree/codex/homework-2) и сдаётся через pull request в `main`.
+Комплект ДЗ 2 опубликован в [ветке codex/homework-2](https://github.com/TheAngryAndry/high-load-systems/tree/codex/homework-2). Для сдачи открыт [PR №3](https://github.com/TheAngryAndry/high-load-systems/pull/3) в `main`; слияние не выполнялось.
 
 ## Проверка документов и контрактов
 
