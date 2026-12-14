@@ -1,52 +1,34 @@
-# High Load Systems: онлайн-покер
+# High Load Systems · онлайн-покер
 
-Тема №29: No-Limit Texas Hold’em, до 6 игроков за столом и 4 PvP-столов на аккаунт. Кошелёк, покупка фишек, рекламные награды, переводы, история и восстановление соединения. Отдельный учебный стол с Rust-ботами и self-hosted LLM-наставником. Вывода денег нет.
+Тема №29. No-Limit Texas Hold’em на игровых фишках, до 6 игроков за столом и 4 PvP-столов на аккаунт. Фишки можно купить, получить за рекламу или перевести другому игроку. Вывода денег нет. В учебном режиме за отдельным столом играют Rust-боты, а собственная LLM объясняет решения.
 
-## Документы и исходные задания
+| Этап | Результат | Задание | Сдача |
+| --- | --- | --- | --- |
+| ДЗ 1 | [Требования, сценарии и нагрузка](docs/1-requirements.md) | [PDF](DZ1.pdf) · [Условия](docs/homework/hw-1.md) | [PR №2](https://github.com/TheAngryAndry/high-load-systems/pull/2) |
+| ДЗ 2 | [Архитектура, контракты, SLO](docs/2-architecture.md) | [PDF](DZ2.pdf) · [Критерии](docs/homework/hw-2.md) | [PR №3](https://github.com/TheAngryAndry/high-load-systems/pull/3) |
+| ДЗ 3 | [Платформа и расчёты](docs/3-platform.md) · [Схема prod](docs/diagrams/deployment.svg) | [PDF](DZ3.pdf) · [Критерии](docs/homework/hw-3.md) | Проверено локально 14 декабря 2026 года |
+| ДЗ 4 | Условия пока не получены | — | — |
 
-- [ДЗ 1: требования и дополнение расчёта нагрузки](docs/1-requirements.md).
-- [ДЗ 2: архитектура, контракты, LOAD/TRAFFIC, BUDGET, SLO и METRICS](docs/2-architecture.md).
-- [Исходник ДЗ 1](DZ1.pdf) и [присланный исходник ДЗ 2](DZ2.pdf) лежат рядом в корне.
-- [Полный извлечённый текст ДЗ 2](docs/homework/hw-2-original.txt), [условия и проверка критериев](docs/homework/hw-2.md).
-- [Контракты API](api/), [схемы и запросы хранилищ](db/), [данные расчёта нагрузки](docs/load-model.json).
-- [План курса](docs/course-plan.md), [обзор технологий](docs/architecture.md), [учебный режим](docs/training-assistant.md), [решения ADR](docs/adr/).
+Приложение ещё не реализовано. Ресурсы и производительность рассчитаны по модели нагрузки. Облако, платежи и GPU не подключались.
 
-## Текущее состояние
+## ДЗ 3. Проверка платформы
 
-ДЗ 2 подготовлено как проектная документация: C4 с 21 связью, трассировка всех пяти сценариев и веток обучения/финансов, отдельные спецификации интерфейсов, SQL-схема и запросы, расчёт нагрузки/хранения и бюджеты. Срок сдачи по исходнику — **4 декабря 2026**.
-
-Приложения, платёжной интеграции, GPU-модели и развёрнутой инфраструктуры ещё нет: это задание не требует их реализации. Числа производительности и хранения — расчётные допущения, SLO — цели. ДЗ 3–4 не получены. Оценка преподавателя не проверялась.
-
-ДЗ 1 опубликовано в `main` через [PR №2](https://github.com/TheAngryAndry/high-load-systems/pull/2). Для структуры ДЗ 2 документ перенесён в `docs/1-requirements.md`; `HW1.md` сохраняет ссылку на него. Исходная редакция ДЗ 1 находится в `docs/homework/hw-1.md`.
-
-Комплект ДЗ 2 опубликован в [ветке codex/homework-2](https://github.com/TheAngryAndry/high-load-systems/tree/codex/homework-2). Для сдачи открыт [PR №3](https://github.com/TheAngryAndry/high-load-systems/pull/3) в `main`; слияние не выполнялось.
-
-## Проверка документов и контрактов
-
-Подготовлено 26 ноября; проверки повторены перед публикацией 4 декабря 2026:
-
-- OpenAPI всех четырёх HTTP-интерфейсов — валидатором; JSON Schema двух сообщений — проверкой схем.
-- protobuf game/coach — компиляцией `protoc` 34.1.
-- PostgreSQL 17.11 — выполнение DDL (20 таблиц) и всех PREPARE в пустой временной БД, single-user mode без сетевого сервера.
-- Формулы, полнота номеров связей, имена операций, x-scenarios, относительные ссылки и соответствие расчётных таблиц — `scripts/check_hw2.py`.
-- AsyncAPI — структурная проверка ссылок/операций; полноценный официальный AsyncAPI validator и визуальный Mermaid renderer не запускались.
-
-Проверки **не являются тестами сервиса**. Нагрузочные, HA/failover, платёжные и GPU-испытания не запускались, потому что реализации/стенда нет.
-
-Для повторения проверок нужны Python 3.13, зависимости из [requirements-hw2.txt](scripts/requirements-hw2.txt), `protoc` и PostgreSQL binaries. Версии Python-зависимостей зафиксированы на фактически использованных; полного lock окружения нет. При наличии `uv`:
+[Helm](deploy/poker/) описывает шесть процессов для dev и prod. [Terraform](infra/terraform/) задаёт облачные ресурсы, [платформа](infra/platform/) — Istio и Prometheus. Для запуска из корня нужны [инструменты из отчёта](docs/3-platform.md#8-локальная-проверка) и доступ к публичным схемам и чартам. Кластер и облачные ключи не нужны.
 
 ```bash
-uv run --python 3.13 --with-requirements scripts/requirements-hw2.txt python scripts/check_hw2.py
+bash scripts/check_hw3.sh
+```
+
+## ДЗ 1 и 2. Проверка документов и контрактов
+
+Для проверки ссылок, формул, OpenAPI и JSON Schema нужны Python 3.13 и [зависимости](scripts/requirements-hw2.txt). Для protobuf и SQL использовались protoc 34.1 и PostgreSQL 17.11. SQL-скрипт создаёт временную БД в /tmp. AsyncAPI проверяется по структуре и ссылкам.
+
+```bash
+python3 scripts/check_hw2.py
 protoc --proto_path=api --descriptor_set_out=/tmp/hw2-contracts.pb api/game.proto api/coach.proto
 bash scripts/check_hw2_sql.sh
 ```
 
-В текущем окружении зависимости уже доступны, поэтому реально использована команда `python3 scripts/check_hw2.py`; команды `uv`/чистая установка не проверялись. Если `protoc`/PostgreSQL установлены через Nix, добавьте каталог нужного пакета в PATH. Проверка SQL использует только новую папку в `/tmp`, существующие БД не затрагивает.
+После изменения [модели нагрузки](docs/load-model.json) команда `python3 scripts/check_hw2.py --write` обновляет CONTRACTS, LOAD, TRAFFIC, суммы связей и реестр timeout. TRACE, BUDGET, SLO и расчёты ДЗ 3 нужно сверить вручную.
 
-Для обновления расчётных таблиц после изменения `docs/load-model.json`:
-
-```bash
-python3 scripts/check_hw2.py --write
-```
-
-Скрипт обновляет CONTRACTS, LOAD, TRAFFIC, суммы связей и реестр timeout. TRACE, пояснения BUDGET, SLO и исходные требования обновляются осмысленно вручную. Перед публикацией дополнительно выполняется `git diff --cached --check`; новые файлы проверяются скриптом.
+[API](api/) · [Хранилища](db/) · [План курса](docs/course-plan.md) · [Архитектура](docs/architecture.md) · [Обучение](docs/training-assistant.md) · [Решения ADR](docs/adr/)

@@ -1,0 +1,21 @@
+dependencies:
+- name: process
+  repository: ""
+  version: 0.1.0
+- name: process
+  repository: ""
+  version: 0.1.0
+- name: process
+  repository: ""
+  version: 0.1.0
+- name: process
+  repository: ""
+  version: 0.1.0
+- name: process
+  repository: ""
+  version: 0.1.0
+- name: process
+  repository: ""
+  version: 0.1.0
+digest: sha256:f0f5ab3756194722fd76b74741c29d955599443c7b06ddcb0c58a93d29ee37d6
+generated: "2026-12-14T23:31:39.141006826+03:00"
