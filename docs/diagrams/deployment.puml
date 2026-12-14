@@ -1,0 +1,57 @@
+@startuml
+!include <C4/C4_Deployment>
+title Онлайн-покер · prod · размещение в РФ
+LAYOUT_TOP_DOWN()
+Deployment_Node(client, "Устройство игрока", "Браузер") {
+  Container(web, "Web", "React", "Клиент игры")
+}
+System_Ext(partners, "Платёжный и рекламный провайдеры")
+Deployment_Node(yc, "Yandex Cloud · ru-central1", "Регион РФ") {
+  Container(nlb, "Публичный NLB", "Managed", "TCP 443")
+  Deployment_Node(mks, "Managed Kubernetes · региональный control plane", "3 зоны a, b, d") {
+    Deployment_Node(zone, "Одна зона × 3", "Числа внутри указаны на зону") {
+      Deployment_Node(cpu, "CPU-группа", "1 × 24 vCPU / 48 ГиБ") {
+        Container(edge, "Istio Gateway ×1", "Envoy", "TLS passthrough")
+        Container(ing, "ingress ×1", "HAProxy", "TLS, лимиты")
+        Container(api, "gateway ×2–3", "Rust", "HTTP, WS, SSE")
+        Container(game, "game ×2", "Rust", "PvP и обучение, боты")
+        Container(coach, "coach ×1", "Rust", "Наставник")
+        Container(worker, "worker ×1", "Rust", "Outbox, проекции, сверка, backup")
+        Container(pilot, "istiod ×1", "Istio", "Управление mesh")
+      }
+      Deployment_Node(gpu, "GPU-группа", "2 узла по 1 A100") {
+        Container(llm, "inference ×2", "Self-hosted", "Адаптер и модель")
+      }
+    }
+    ContainerDb(prom, "Prometheus и Operator ×1 на кластер", "CPU-пул, PVC 100 ГиБ", "Метрики")
+  }
+  Deployment_Node(data, "Данные · по экземпляру в a, b, d", "VPC") {
+    ContainerDb(pg, "PostgreSQL ×3 всего", "ВМ, Patroni + etcd", "Primary и две реплики")
+    ContainerDb(cache, "Redis ×3 всего", "Managed", "Лобби")
+    ContainerQueue(bus, "Kafka ×3 всего", "Managed", "hand-closed.v1")
+  }
+}
+Deployment_Node(spb, "Selectel · Санкт-Петербург · ru-3", "Резервная площадка РФ") {
+  ContainerDb(dr, "PostgreSQL ×1", "ВМ", "Тёплый standby")
+  ContainerDb(s3, "S3 Standard", "Managed", "Копии и WAL")
+}
+Rel(web, nlb, "HTTPS/WSS")
+Rel(partners, nlb, "Webhooks")
+Rel(nlb, edge, "NodePort 30443")
+Rel(edge, ing, "TLS 8443")
+Rel(ing, api, "HTTP/WS/SSE")
+Rel(api, game, "gRPC")
+Rel(api, coach, "gRPC")
+Rel(coach, game, "Учебная проекция")
+Rel(coach, llm, "HTTPS/SSE")
+Rel(api, cache, "RESP/TLS")
+Rel(api, pg, "SQL/TLS")
+Rel(game, pg, "SQL/TLS")
+Rel(coach, pg, "SQL/TLS")
+Rel(worker, pg, "SQL и replication")
+BiRel(worker, bus, "Publish / consume")
+Rel(worker, s3, "S3 HTTPS")
+Rel(pg, dr, "WAL async, VPN/TLS")
+Rel(api, partners, "HTTPS")
+Rel(worker, partners, "Сверка")
+@enduml
