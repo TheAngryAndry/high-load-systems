@@ -1,0 +1,114 @@
+- name: PostgreSQL 17 на новых ВМ с подключёнными пустыми дисками
+  hosts: all
+  become: true
+  vars:
+    pg_bin: /usr/lib/postgresql/17/bin
+    pg_data: /srv/pg/data
+    upstream: "{{ groups.local_pg | map('extract', hostvars, 'ansible_host') | join(',') }}"
+  tasks:
+    - name: Установить сервер и инструменты из заранее подключённого PGDG
+      ansible.builtin.apt:
+        name: [postgresql-17, patroni, python3-etcd, etcd-server, lvm2, xfsprogs]
+        state: present
+        policy_rc_d: 101
+        update_cache: true
+    - name: Отключить запуск пакетного кластера
+      ansible.builtin.systemd_service:
+        name: postgresql
+        state: stopped
+        enabled: false
+    - name: Проверить чистоту устройств до первичной инициализации
+      ansible.builtin.shell: |
+        set -eu
+        if ! vgs pgvol >/dev/null 2>&1; then
+          for d in {{ devices | map('quote') | join(' ') }}; do
+            test -b "$d"
+            test -z "$(wipefs -n --noheadings "$d")"
+          done
+          vgcreate pgvol {{ devices | map('quote') | join(' ') }}
+        fi
+        lvcreate -l 100%FREE -n base pgvol
+      args:
+        creates: /dev/pgvol/base
+    - name: Подготовить XFS и точку монтирования
+      ansible.builtin.shell: |
+        set -eu
+        mkdir -p /srv/pg
+        if ! blkid /dev/pgvol/base; then mkfs.xfs /dev/pgvol/base; fi
+        grep -q '^/dev/pgvol/base ' /etc/fstab || echo '/dev/pgvol/base /srv/pg xfs defaults 0 0' >>/etc/fstab
+        mount /srv/pg
+      args:
+        creates: /srv/pg/data
+    - name: Выделить каталог PostgreSQL
+      ansible.builtin.file:
+        path: "{{ pg_data }}"
+        state: directory
+        owner: postgres
+        group: postgres
+        mode: '0700'
+    - name: Настроить локальный кворум и Patroni
+      when: "'local_pg' in group_names"
+      block:
+        - name: Записать список участников etcd
+          ansible.builtin.copy:
+            dest: /etc/default/etcd
+            mode: '0644'
+            content: |
+              ETCD_NAME="{{ inventory_hostname }}"
+              ETCD_LISTEN_CLIENT_URLS="http://127.0.0.1:2379"
+              ETCD_ADVERTISE_CLIENT_URLS="http://127.0.0.1:2379"
+              ETCD_LISTEN_PEER_URLS="https://{{ ansible_host }}:2380"
+              ETCD_INITIAL_ADVERTISE_PEER_URLS="https://{{ ansible_host }}:2380"
+              ETCD_INITIAL_CLUSTER="{% for h in groups.local_pg %}{{ h }}=https://{{ hostvars[h].ansible_host }}:2380{{ ',' if not loop.last else '' }}{% endfor %}"
+              ETCD_PEER_CERT_FILE="/etc/etcd/peer.crt"
+              ETCD_PEER_KEY_FILE="/etc/etcd/peer.key"
+              ETCD_PEER_TRUSTED_CA_FILE="/etc/etcd/ca.crt"
+              ETCD_PEER_CLIENT_CERT_AUTH="true"
+        - name: Запустить etcd
+          ansible.builtin.systemd_service: {name: etcd, state: started, enabled: true}
+        - name: Подготовить каталог конфигурации
+          ansible.builtin.file: {path: /etc/patroni, state: directory, owner: postgres, mode: "0700"}
+        - name: Сформировать конфигурацию Patroni
+          ansible.builtin.template:
+            src: patroni.yml.j2
+            dest: /etc/patroni/config.yml
+            owner: postgres
+            mode: '0600'
+          no_log: true
+        - name: Запустить Patroni
+          ansible.builtin.systemd_service: {name: patroni, state: started, enabled: true}
+    - name: Инициализировать асинхронный standby вне локального DCS
+      when: "'standby' in group_names"
+      block:
+        - name: Получить базовую копию и записать primary_conninfo
+          become_user: postgres
+          ansible.builtin.command:
+            cmd: >-
+              {{ pg_bin }}/pg_basebackup -D {{ pg_data }} -R -X stream
+              -d "host={{ upstream }} user=replicator target_session_attrs=read-write sslmode=verify-full sslrootcert=/etc/pg-tls/ca.crt passfile=/var/lib/postgresql/.pgpass application_name=pgdr"
+            creates: "{{ pg_data }}/PG_VERSION"
+        - name: Задать параметры реплики
+          ansible.builtin.blockinfile:
+            path: "{{ pg_data }}/postgresql.auto.conf"
+            block: |
+              listen_addresses = '*'
+              synchronous_standby_names = ''
+              primary_slot_name = ''
+              ssl_cert_file = '/etc/pg-tls/server.crt'
+              ssl_key_file = '/etc/pg-tls/server.key'
+        - name: Зарегистрировать отдельную службу standby
+          ansible.builtin.copy:
+            dest: /etc/systemd/system/pgdr.service
+            mode: '0644'
+            content: |
+              [Unit]
+              RequiresMountsFor=/srv/pg
+              After=network-online.target
+              [Service]
+              User=postgres
+              ExecStart={{ pg_bin }}/postgres -D {{ pg_data }}
+              Restart=on-failure
+              [Install]
+              WantedBy=multi-user.target
+        - name: Запустить standby
+          ansible.builtin.systemd_service: {name: pgdr, state: started, enabled: true, daemon_reload: true}

@@ -1,0 +1,26 @@
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: poker-edge
+spec:
+  selector: {istio: ingressgateway}
+  servers:
+    - port: {number: 443, name: poker-tls, protocol: TLS}
+      tls: {mode: PASSTHROUGH}
+      hosts: ["*"]
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: poker-edge
+spec:
+  hosts: ["*"]
+  gateways: [poker-edge]
+  tls:
+    - match:
+        - port: 443
+          sniHosts: ["*"]
+      route:
+        - destination:
+            host: {{ .Release.Name }}-ingress
+            port: {number: 8443}

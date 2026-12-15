@@ -1,0 +1,12 @@
+all:
+  children:
+    local_pg:
+      hosts:
+        pg0: {ansible_host: 10.40.0.10}
+        pg1: {ansible_host: 10.40.1.10}
+        pg2: {ansible_host: 10.40.2.10}
+    standby:
+      hosts:
+        pgdr: {ansible_host: pgdr.internal, devices: [/dev/vdb, /dev/vdc, /dev/vdd]}
+  vars:
+    devices: [/dev/disk/by-id/virtio-pgdata0, /dev/disk/by-id/virtio-pgdata1, /dev/disk/by-id/virtio-pgdata2]

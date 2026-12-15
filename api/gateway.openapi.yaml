@@ -1,0 +1,3243 @@
+openapi: 3.1.1
+info:
+  title: gateway
+  version: 1.0.0
+  description: 'Проектный контракт ДЗ 2. Все суммы фишек целые, raise_to — итоговый вклад игрока на улице. Cookie
+    Secure/HttpOnly/SameSite=Strict; Origin/CSRF проверяются для изменяющих запросов. Поля account_id/роль берутся
+    из сессии, не из тела. Все выборки фильтруются по владельцу. JSON ≤ 64 KiB, команды ≤ 1 KiB. Ошибки до начала
+    потока — HTTP, после начала — типизированное событие. Идемпотентные изменения: ключ + account_id + operationId,
+    hash тела, сохранённый результат в одной транзакции; другой hash даёт 409. Срок хранения ключей 35 суток, повтор
+    старше срока запрещён (410), финансовые provider_reference и operation_id уникальны весь срок журнала. UUIDv7
+    ключи позволяют проверить возраст. Gateway не повторяет команды автоматически.'
+servers:
+- url: https://poker.example.invalid
+security:
+- session: []
+paths:
+  /v1/accounts:
+    post:
+      operationId: register
+      x-scenarios:
+      - S1
+      summary: Регистрация и стартовые 10 000 фишек одной транзакцией
+      x-role: player
+      responses:
+        '201':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+                maxLength: 4096
+              description: session=<opaque>; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400 (0 для logout)
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: &id001
+          type: string
+          format: uuid
+        description: UUIDv7; совпадает с request_id при его наличии. Повтор не меняет результат.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+  /v1/session:
+    post:
+      operationId: login
+      x-scenarios:
+      - S1
+      summary: Вход, ограничение подбора пароля
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+                maxLength: 4096
+              description: session=<opaque>; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400 (0 для logout)
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: *id001
+        description: UUIDv7; совпадает с request_id при его наличии. Повтор не меняет результат.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+    delete:
+      operationId: logout
+      x-scenarios:
+      - S1
+      summary: Завершить сессию
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Empty'
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+                maxLength: 4096
+              description: session=<opaque>; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400 (0 для logout)
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: *id001
+        description: UUIDv7; совпадает с request_id при его наличии. Повтор не меняет результат.
+  /v1/lobby:
+    get:
+      operationId: listLobby
+      x-scenarios:
+      - S1
+      summary: Фильтр столов; не чаще раза в 5 с
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lobby'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security: []
+      parameters:
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 256
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+      - name: big_blind
+        in: query
+        schema: &id002
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+      - name: free_seats
+        in: query
+        schema:
+          type: boolean
+  /v1/lessons:
+    get:
+      operationId: listLessons
+      x-scenarios:
+      - S1
+      summary: Темы и проверенные карточки уроков
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lessons'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/tables/commands:
+    post:
+      operationId: tableCommand
+      x-scenarios:
+      - S2
+      summary: Посадка/пополнение/выход/sit-out/возобновление; pause/reset только training
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandResult'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: *id001
+        description: UUIDv7; совпадает с request_id при его наличии. Повтор не меняет результат.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TableCommand'
+  /v1/training:
+    post:
+      operationId: createTraining
+      x-scenarios:
+      - S2
+      summary: Создать изолированный стол; несовместимо с PvP
+      x-role: player
+      responses:
+        '201':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrainingSession'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: *id001
+        description: UUIDv7; совпадает с request_id при его наличии. Повтор не меняет результат.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TrainingStart'
+  /v1/actions:
+    post:
+      operationId: act
+      x-scenarios:
+      - S3
+      summary: Проверить ход и подтвердить после durable commit
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandResult'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: *id001
+        description: UUIDv7; совпадает с request_id при его наличии. Повтор не меняет результат.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Action'
+  /v1/connections:
+    post:
+      operationId: restore
+      x-scenarios:
+      - S4
+      summary: Атомарно сменить connection_epoch; восстановить все столы, выдать WS ticket на 30 с
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Restored'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: *id001
+        description: UUIDv7; совпадает с request_id при его наличии. Повтор не меняет результат.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Restore'
+  /v1/balance:
+    get:
+      operationId: getBalance
+      x-scenarios:
+      - S5
+      summary: Линейризуемое чтение primary
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Balance'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/history:
+    get:
+      operationId: listHistory
+      x-scenarios:
+      - S5
+      summary: Своя история, страницы по 20 раздач
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/History'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 256
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 20
+  /v1/history/{hand_id}:
+    get:
+      operationId: getHand
+      x-scenarios:
+      - S5
+      summary: Только разрешённые игроку состояния раздачи
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandDetail'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: hand_id
+        in: path
+        required: true
+        schema: *id001
+  /v1/ledger:
+    get:
+      operationId: listLedger
+      x-scenarios:
+      - S5
+      summary: Собственные операции с фишками
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ledger'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 256
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+  /v1/transfers:
+    post:
+      operationId: transfer
+      x-scenarios:
+      - S5
+      summary: Атомарное списание/зачисление
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyResult'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: *id001
+        description: UUIDv7; совпадает с request_id при его наличии. Повтор не меняет результат.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Transfer'
+  /v1/grants:
+    post:
+      operationId: claimGrant
+      x-scenarios:
+      - S5
+      summary: 10 000 фишек при нулевом остатке и отсутствии мест; интервал 24 ч
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyResult'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: *id001
+        description: UUIDv7; совпадает с request_id при его наличии. Повтор не меняет результат.
+  /v1/packages:
+    get:
+      operationId: listPackages
+      x-scenarios:
+      - S5
+      summary: Актуальные фиксированные предложения покупки
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Packages'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/purchases:
+    post:
+      operationId: createPurchase
+      x-scenarios:
+      - S5
+      summary: Фиксировать цену и создать оплату; фишки пока недоступны
+      x-role: player
+      responses:
+        '201':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseResult'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: *id001
+        description: UUIDv7; совпадает с request_id при его наличии. Повтор не меняет результат.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Purchase'
+  /v1/purchases/{purchase_id}:
+    get:
+      operationId: getPurchase
+      x-scenarios:
+      - S5
+      summary: Состояние собственной покупки
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseResult'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: purchase_id
+        in: path
+        required: true
+        schema: *id001
+  /v1/ads:
+    post:
+      operationId: createAdView
+      x-scenarios:
+      - S5
+      summary: Одноразовый просмотр с заранее известной наградой
+      x-role: player
+      responses:
+        '201':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdResult'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: *id001
+        description: UUIDv7; совпадает с request_id при его наличии. Повтор не меняет результат.
+  /v1/callbacks/payment:
+    post:
+      operationId: paymentWebhook
+      x-scenarios:
+      - S5
+      summary: Проверить подпись, сумму, валюту и провайдера; зачислить ровно один раз
+      x-role: provider
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - providerSignature: []
+      parameters:
+      - name: X-Timestamp
+        in: header
+        required: true
+        schema:
+          type: integer
+        description: Unix seconds; HMAC-SHA256(timestamp + dot + raw_body), окно 300 с. Проверка статуса через API
+          провайдера обязательна.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderEvent'
+  /v1/callbacks/ad:
+    post:
+      operationId: adWebhook
+      x-scenarios:
+      - S5
+      summary: Проверить завершённый просмотр, награду из серверной записи; уникальность view_id
+      x-role: provider
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - providerSignature: []
+      parameters:
+      - name: X-Timestamp
+        in: header
+        required: true
+        schema:
+          type: integer
+        description: Unix seconds; HMAC-SHA256(timestamp + dot + raw_body), окно 300 с. Проверка статуса через API
+          провайдера обязательна.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderEvent'
+  /v1/progress:
+    get:
+      operationId: getProgress
+      x-scenarios:
+      - S5
+      summary: Сохранённый прогресс без отставания
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Progress'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: saveProgress
+      x-scenarios:
+      - S5
+      summary: Результат/наличие подсказки вычисляет сервер, уникальный exercise_id
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgressItem'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: *id001
+        description: UUIDv7; совпадает с request_id при его наличии. Повтор не меняет результат.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProgressWrite'
+    delete:
+      operationId: resetProgress
+      x-scenarios:
+      - S5
+      summary: Сбросить прогресс своего аккаунта
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Empty'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: *id001
+        description: UUIDv7; совпадает с request_id при его наличии. Повтор не меняет результат.
+  /v1/explanations:
+    post:
+      operationId: explain
+      x-scenarios:
+      - S3
+      summary: Поток наставника; request_id дедуплицируется, одна генерация на аккаунт
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: 'SSE data: JSON по схеме Explanation; sequence растёт, done/error завершает поток.
+                  Первый полезный text определяет TTFT.'
+                x-event-schema:
+                  $ref: '#/components/schemas/Explanation'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Explain'
+  /v1/explanations/{request_id}:
+    delete:
+      operationId: cancelExplanation
+      x-scenarios:
+      - S3
+      summary: Отменить собственную генерацию; повтор безопасен
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Empty'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: request_id
+        in: path
+        required: true
+        schema: *id001
+  /v1/moderation:
+    post:
+      operationId: moderate
+      x-scenarios:
+      - S2
+      - S3
+      - S4
+      - S5
+      summary: Поддержка блокирует новые посадки, аудит обязателен
+      x-role: moderator
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: *id001
+        description: UUIDv7; совпадает с request_id при его наличии. Повтор не меняет результат.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Moderation'
+  /v1/tables/{table_id}/drain:
+    post:
+      operationId: drainTable
+      x-scenarios:
+      - S2
+      - S3
+      summary: Оператор запрещает посадки, завершает раздачу и возвращает стеки
+      x-role: operator
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandResult'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: table_id
+        in: path
+        required: true
+        schema: *id001
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: *id001
+        description: UUIDv7; совпадает с request_id при его наличии. Повтор не меняет результат.
+  /v1/audit:
+    get:
+      operationId: listAudit
+      x-scenarios:
+      - S5
+      summary: Поддержка/оператор; без секретного состояния
+      x-role: moderator,operator
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Audit'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 256
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+  /v1/telemetry:
+    post:
+      operationId: ingestTelemetry
+      x-scenarios:
+      - S1
+      - S2
+      - S3
+      - S4
+      - S5
+      summary: Агрегаты RUM; не источник финансовых инвариантов
+      x-role: player
+      responses:
+        '200':
+          description: Корректный результат; бизнес-отказы описаны кодом Error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Empty'
+        '400':
+          description: Неверный формат/размер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Нет действующей сессии/подписи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Недостаточно прав или запрос наставника вне своего training-стола
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Объект недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Бизнес-конфликт, версия, ключ с другим телом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Истёкший ключ/сессия
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Лимит; Retry-After, новая попытка только по явному действию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Временная недоступность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline; исход изменения неизвестен, запросить результат с тем же ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Telemetry'
+  /v1/events:
+    get:
+      operationId: openEvents
+      x-scenarios:
+      - S3
+      - S4
+      summary: WSS upgrade по одноразовому ticket, выданному restore; Origin обязателен
+      security: []
+      parameters:
+      - name: ticket
+        in: query
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      responses:
+        '101':
+          description: WebSocket; сообщения описаны в gateway.asyncapi.yaml
+        '401':
+          description: Неверный/просроченный/повторный ticket
+        '403':
+          description: Origin не разрешён
+        '429':
+          description: Ограничение подключений
+        '503':
+          description: Перегрузка; reconnect с jitter
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: session
+    providerSignature:
+      type: apiKey
+      in: header
+      name: X-Signature
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          enum:
+          - INVALID_ARGUMENT
+          - UNAUTHENTICATED
+          - FORBIDDEN
+          - NOT_FOUND
+          - CONFLICT
+          - STALE_VERSION
+          - INSUFFICIENT_FUNDS
+          - TABLE_FULL
+          - LIMIT_EXCEEDED
+          - IDEMPOTENCY_MISMATCH
+          - EXPIRED
+          - RATE_LIMITED
+          - UNAVAILABLE
+          - DEADLINE_EXCEEDED
+        message:
+          type: string
+          maxLength: 512
+        request_id: *id001
+      required:
+      - code
+      - message
+      - request_id
+    Empty:
+      type: object
+      additionalProperties: false
+      properties: {}
+      required: []
+    Credentials:
+      type: object
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 12
+          maxLength: 128
+      required:
+      - email
+      - password
+    Session:
+      type: object
+      additionalProperties: false
+      properties:
+        account_id: *id001
+        expires_at: &id003
+          type: string
+          format: date-time
+      required:
+      - account_id
+      - expires_at
+    Balance:
+      type: object
+      additionalProperties: false
+      properties:
+        available_chips: *id002
+        seated_chips: *id002
+        pending_chips: *id002
+        version: *id002
+      required:
+      - available_chips
+      - seated_chips
+      - pending_chips
+      - version
+    LobbyItem:
+      type: object
+      additionalProperties: false
+      properties:
+        table_id: *id001
+        mode:
+          type: string
+          enum:
+          - pvp
+          - training
+        big_blind: *id002
+        occupied:
+          type: integer
+          minimum: 0
+          maximum: 6
+        capacity:
+          type: integer
+          const: 6
+        accepting:
+          type: boolean
+      required:
+      - table_id
+      - mode
+      - big_blind
+      - occupied
+      - capacity
+      - accepting
+    Lobby:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LobbyItem'
+          maxItems: 50
+        next_cursor:
+          type: string
+          maxLength: 256
+        source_at: *id003
+      required:
+      - items
+      - next_cursor
+      - source_at
+    Lesson:
+      type: object
+      additionalProperties: false
+      properties:
+        lesson_id:
+          type: string
+          maxLength: 64
+        title:
+          type: string
+          maxLength: 128
+        revision:
+          type: string
+          maxLength: 40
+        card:
+          type: string
+          maxLength: 8192
+      required:
+      - lesson_id
+      - title
+      - revision
+      - card
+    Lessons:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Lesson'
+          maxItems: 50
+      required:
+      - items
+    TableCommand:
+      type: object
+      additionalProperties: false
+      properties:
+        request_id: *id001
+        table_id: *id001
+        connection_epoch: *id002
+        expected_version: *id002
+        kind:
+          type: string
+          enum:
+          - join
+          - topup
+          - leave
+          - sit_out
+          - resume
+          - pause
+          - reset
+          - close
+        chips: *id002
+      required:
+      - request_id
+      - table_id
+      - connection_epoch
+      - expected_version
+      - kind
+    Action:
+      type: object
+      additionalProperties: false
+      properties:
+        request_id: *id001
+        table_id: *id001
+        hand_id: *id001
+        turn_id: *id002
+        connection_epoch: *id002
+        expected_version: *id002
+        action:
+          type: string
+          enum:
+          - fold
+          - check
+          - call
+          - bet
+          - raise
+          - all_in
+        raise_to: *id002
+      required:
+      - request_id
+      - table_id
+      - hand_id
+      - turn_id
+      - connection_epoch
+      - expected_version
+      - action
+    CommandResult:
+      type: object
+      additionalProperties: false
+      properties:
+        request_id: *id001
+        table_id: *id001
+        version: *id002
+        status:
+          type: string
+          enum:
+          - applied
+          - pending_exit
+        wallet_version: *id002
+      required:
+      - request_id
+      - table_id
+      - version
+      - status
+      - wallet_version
+    TrainingStart:
+      type: object
+      additionalProperties: false
+      properties:
+        lesson_id:
+          type: string
+          maxLength: 64
+        difficulty:
+          type: string
+          enum:
+          - beginner
+          - intermediate
+          - advanced
+        bot_count:
+          type: integer
+          minimum: 1
+          maximum: 5
+      required:
+      - lesson_id
+      - difficulty
+      - bot_count
+    TrainingSession:
+      type: object
+      additionalProperties: false
+      properties:
+        table_id: *id001
+        lesson_id:
+          type: string
+          maxLength: 64
+        version: *id002
+        expires_at: *id003
+      required:
+      - table_id
+      - lesson_id
+      - version
+      - expires_at
+    Restore:
+      type: object
+      additionalProperties: false
+      properties:
+        request_id: *id001
+        last_versions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              table_id: *id001
+              version: *id002
+            required:
+            - table_id
+            - version
+          maxItems: 4
+      required:
+      - request_id
+      - last_versions
+    Card:
+      type: string
+      pattern: ^[2-9TJQKA][cdhs]$
+    Seat:
+      type: object
+      additionalProperties: false
+      properties:
+        seat:
+          type: integer
+          minimum: 0
+          maximum: 5
+        player_id: *id001
+        stack: *id002
+        bet: *id002
+        state:
+          type: string
+          enum:
+          - active
+          - folded
+          - all_in
+          - sit_out
+        revealed_cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/Card'
+          maxItems: 2
+      required:
+      - seat
+      - player_id
+      - stack
+      - bet
+      - state
+      - revealed_cards
+    LegalAction:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum:
+          - fold
+          - check
+          - call
+          - bet
+          - raise
+          - all_in
+        min_raise_to: *id002
+        max_raise_to: *id002
+        call_chips: *id002
+      required:
+      - kind
+      - min_raise_to
+      - max_raise_to
+      - call_chips
+    VisibleTable:
+      type: object
+      additionalProperties: false
+      properties:
+        table_id: *id001
+        hand_id: *id001
+        version: *id002
+        turn_id: *id002
+        mode:
+          type: string
+          enum:
+          - pvp
+          - training
+        phase:
+          type: string
+          enum:
+          - waiting
+          - preflop
+          - flop
+          - turn
+          - river
+          - showdown
+          - paused
+        seats:
+          type: array
+          items:
+            $ref: '#/components/schemas/Seat'
+          maxItems: 6
+        own_cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/Card'
+          maxItems: 2
+        board:
+          type: array
+          items:
+            $ref: '#/components/schemas/Card'
+          maxItems: 5
+        pots:
+          type: array
+          items: *id002
+          maxItems: 6
+        legal_actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/LegalAction'
+          maxItems: 6
+        deadline_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - table_id
+      - hand_id
+      - version
+      - turn_id
+      - mode
+      - phase
+      - seats
+      - own_cards
+      - board
+      - pots
+      - legal_actions
+      - deadline_at
+    Restored:
+      type: object
+      additionalProperties: false
+      properties:
+        connection_epoch: *id002
+        stream_ticket:
+          type: string
+          maxLength: 128
+        ticket_expires_at: *id003
+        tables:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisibleTable'
+          maxItems: 4
+      required:
+      - connection_epoch
+      - stream_ticket
+      - ticket_expires_at
+      - tables
+    HistoryItem:
+      type: object
+      additionalProperties: false
+      properties:
+        hand_id: *id001
+        table_id: *id001
+        ended_at: *id003
+        net_chips:
+          type: integer
+          format: int64
+        training:
+          type: boolean
+        assisted:
+          type: boolean
+      required:
+      - hand_id
+      - table_id
+      - ended_at
+      - net_chips
+      - training
+      - assisted
+    History:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoryItem'
+          maxItems: 20
+        next_cursor:
+          type: string
+          maxLength: 256
+        projected_at: *id003
+        delayed:
+          type: boolean
+      required:
+      - items
+      - next_cursor
+      - projected_at
+      - delayed
+    HandDetail:
+      type: object
+      additionalProperties: false
+      properties:
+        hand_id: *id001
+        states:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisibleTable'
+          maxItems: 128
+      required:
+      - hand_id
+      - states
+    LedgerItem:
+      type: object
+      additionalProperties: false
+      properties:
+        operation_id: *id001
+        kind:
+          type: string
+          enum:
+          - purchase
+          - ad
+          - grant
+          - transfer
+          - buyin
+          - cashout
+          - settlement
+        delta:
+          type: integer
+          format: int64
+        created_at: *id003
+      required:
+      - operation_id
+      - kind
+      - delta
+      - created_at
+    Ledger:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LedgerItem'
+          maxItems: 50
+        next_cursor:
+          type: string
+          maxLength: 256
+      required:
+      - items
+      - next_cursor
+    Transfer:
+      type: object
+      additionalProperties: false
+      properties:
+        recipient_id: *id001
+        chips:
+          type: integer
+          minimum: 1
+          maximum: 1000000000
+      required:
+      - recipient_id
+      - chips
+    MoneyResult:
+      type: object
+      additionalProperties: false
+      properties:
+        operation_id: *id001
+        status:
+          type: string
+          enum:
+          - pending
+          - credited
+          - declined
+          - reversed
+        balance:
+          $ref: '#/components/schemas/Balance'
+      required:
+      - operation_id
+      - status
+      - balance
+    Package:
+      type: object
+      additionalProperties: false
+      properties:
+        package_id:
+          type: string
+          maxLength: 64
+        chips: *id002
+        amount_minor: *id002
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+      required:
+      - package_id
+      - chips
+      - amount_minor
+      - currency
+    Packages:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Package'
+          maxItems: 20
+      required:
+      - items
+    Purchase:
+      type: object
+      additionalProperties: false
+      properties:
+        package_id:
+          type: string
+          maxLength: 64
+      required:
+      - package_id
+    PurchaseResult:
+      type: object
+      additionalProperties: false
+      properties:
+        purchase_id: *id001
+        status:
+          type: string
+          enum:
+          - pending
+          - credited
+          - declined
+          - reversed
+        checkout_url:
+          type: string
+          format: uri
+          maxLength: 2048
+        quote:
+          $ref: '#/components/schemas/Package'
+      required:
+      - purchase_id
+      - status
+      - checkout_url
+      - quote
+    AdResult:
+      type: object
+      additionalProperties: false
+      properties:
+        view_id: *id001
+        reward_chips: *id002
+        expires_at: *id003
+        view_url:
+          type: string
+          format: uri
+          maxLength: 2048
+      required:
+      - view_id
+      - reward_chips
+      - expires_at
+      - view_url
+    ProviderEvent:
+      type: object
+      additionalProperties: false
+      properties:
+        event_id:
+          type: string
+          maxLength: 128
+        operation_id: *id001
+        provider_reference:
+          type: string
+          maxLength: 128
+        status:
+          type: string
+          enum:
+          - confirmed
+          - reversed
+        amount_minor: *id002
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        occurred_at: *id003
+      required:
+      - event_id
+      - operation_id
+      - provider_reference
+      - status
+      - amount_minor
+      - currency
+      - occurred_at
+    Ack:
+      type: object
+      additionalProperties: false
+      properties:
+        accepted:
+          type: boolean
+        duplicate:
+          type: boolean
+      required:
+      - accepted
+      - duplicate
+    ProgressItem:
+      type: object
+      additionalProperties: false
+      properties:
+        lesson_id:
+          type: string
+          maxLength: 64
+        assisted_attempts: *id002
+        unassisted_attempts: *id002
+        correct_assisted: *id002
+        correct_unassisted: *id002
+        version: *id002
+      required:
+      - lesson_id
+      - assisted_attempts
+      - unassisted_attempts
+      - correct_assisted
+      - correct_unassisted
+      - version
+    Progress:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProgressItem'
+          maxItems: 100
+      required:
+      - items
+    ProgressWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        lesson_id:
+          type: string
+          maxLength: 64
+        exercise_id: *id001
+        expected_version: *id002
+        answer:
+          type: string
+          maxLength: 2048
+      required:
+      - lesson_id
+      - exercise_id
+      - expected_version
+      - answer
+    Explain:
+      type: object
+      additionalProperties: false
+      properties:
+        request_id: *id001
+        table_id: *id001
+        state_version: *id002
+        kind:
+          type: string
+          enum:
+          - question
+          - hint
+          - explanation
+          - review
+        text:
+          type: string
+          maxLength: 2048
+      required:
+      - request_id
+      - table_id
+      - state_version
+      - kind
+      - text
+    Explanation:
+      type: object
+      additionalProperties: false
+      properties:
+        request_id: *id001
+        state_version: *id002
+        sequence: *id002
+        type:
+          type: string
+          enum:
+          - text
+          - done
+          - error
+        text:
+          type: string
+          maxLength: 4096
+        error:
+          type: string
+          enum:
+          - none
+          - stale
+          - cancelled
+          - overloaded
+          - timeout
+          - invalid_output
+      required:
+      - request_id
+      - state_version
+      - sequence
+      - type
+      - text
+      - error
+    Moderation:
+      type: object
+      additionalProperties: false
+      properties:
+        account_id: *id001
+        block_new_seats:
+          type: boolean
+        reason:
+          type: string
+          maxLength: 512
+      required:
+      - account_id
+      - block_new_seats
+      - reason
+    Audit:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              audit_id: *id001
+              actor_id: *id001
+              action:
+                type: string
+                maxLength: 64
+              subject_id: *id001
+              at: *id003
+              reason:
+                type: string
+                maxLength: 512
+            required:
+            - audit_id
+            - actor_id
+            - action
+            - subject_id
+            - at
+            - reason
+          maxItems: 50
+        next_cursor:
+          type: string
+          maxLength: 256
+      required:
+      - items
+      - next_cursor
+    Telemetry:
+      type: object
+      additionalProperties: false
+      properties:
+        operation:
+          type: string
+          enum:
+          - lobby
+          - seat
+          - action
+          - delivery
+          - restore
+          - read
+          - money
+          - progress
+          - coach_ttft
+          - coach_complete
+        duration_ms:
+          type: number
+          minimum: 0
+          maximum: 60000
+        result:
+          type: string
+          enum:
+          - ok
+          - technical_error
+          - business_reject
+          - cancelled
+        sample_count:
+          type: integer
+          minimum: 1
+          maximum: 1000
+      required:
+      - operation
+      - duration_ms
+      - result
+      - sample_count

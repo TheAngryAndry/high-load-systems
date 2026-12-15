@@ -1,0 +1,8 @@
+global:
+  prod: true
+ingress: {replicas: 3, port: 8443, cpu: 1000, mib: 1024}
+gateway: {replicas: 6, max: 9, port: 8080, cpu: 1000, mib: 2048}
+game: {replicas: 6, port: 9000, cpu: 1000, mib: 2048}
+coach: {replicas: 3, port: 9001, cpu: 500, mib: 1024}
+worker: {replicas: 3, cpu: 2000, mib: 2048}
+inference: {replicas: 6, port: 8443, cpu: 4000, mib: 32768}

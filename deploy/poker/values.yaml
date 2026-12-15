@@ -1,0 +1,4 @@
+global:
+  prod: false
+  registry: registry.example.com/poker
+  tag: "1.0.0"
