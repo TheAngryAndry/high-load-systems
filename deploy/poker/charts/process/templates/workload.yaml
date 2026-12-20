@@ -20,8 +20,11 @@ spec:
     metadata:
       labels:
         app: {{ $name }}
+        version: {{ $v.global.tag | quote }}
+        poker-metrics: "true"
         sidecar.istio.io/inject: "true"
       annotations:
+        prometheus.istio.io/merge-metrics: "false"
         sidecar.istio.io/nativeSidecar: "true"
         sidecar.istio.io/proxyCPU: 100m
         sidecar.istio.io/proxyMemory: 128Mi
@@ -49,6 +52,7 @@ spec:
           envFrom:
             - secretRef: {name: {{ $name }}-config}
           ports:
+            - {name: metrics, containerPort: 9090}
             - {name: health, containerPort: 8090}
             {{- if $v.port }}
             - {name: traffic, containerPort: {{ $v.port }}}
@@ -89,7 +93,7 @@ metadata:
 spec:
   selector: {app: {{ $name }}}
   ports:
-    - name: {{ if eq (int $v.port) 8443 }}tls{{ else if eq $n "gateway" }}http{{ else }}grpc{{ end }}
+    - name: {{ if or (eq $n "game") (eq $n "coach") }}grpc{{ else }}http{{ end }}
       port: {{ $v.port }}
       targetPort: traffic
 {{- end }}

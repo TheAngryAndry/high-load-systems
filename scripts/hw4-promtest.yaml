@@ -1,0 +1,78 @@
+rule_files: [poker-s3a.yaml]
+evaluation_interval: 1m
+tests:
+  - name: Ошибки, медленные ответы, корректные конфликты и посторонний трафик
+    interval: 1m
+    input_series:
+      - series: 'istio_requests_total{poker_source="edge",scenario="S3a",response_code="200"}'
+        values: '0+90x60'
+      - series: 'istio_requests_total{poker_source="edge",scenario="S3a",response_code="409"}'
+        values: '0+9x60'
+      - series: 'istio_requests_total{poker_source="edge",scenario="S3a",response_code="429"}'
+        values: '0+1x60'
+      - series: 'istio_requests_total{poker_source="edge",scenario="S3a",response_code="401"}'
+        values: '0+100x60'
+      - series: 'istio_requests_total{poker_source="edge",scenario="other",response_code="503"}'
+        values: '0+500x60'
+      - series: 'istio_requests_total{scenario="S3a",response_code="503"}'
+        values: '0+500x60'
+      - series: 'istio_request_duration_milliseconds_bucket{poker_source="edge",scenario="S3a",response_code="200",le="350.0"}'
+        values: '0+81x60'
+      - series: 'istio_request_duration_milliseconds_bucket{poker_source="edge",scenario="S3a",response_code="409",le="350.0"}'
+        values: '0+9x60'
+    promql_expr_test:
+      - expr: round(poker:s3a_availability_bad:ratio30d, 0.001)
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 0.01}]
+      - expr: round(poker:s3a_latency_bad:ratio24h, 0.001)
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 0.1}]
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: PokerS3aAvailabilityBurn
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: S3a · подтверждение хода · быстро падает доступность
+              description: За 1 ч и за 5 мин доля ошибок выше 0,72%. Проверьте 429, 5xx и таймауты на входном шлюзе.
+      - eval_time: 1h
+        alertname: PokerS3aLatencyBurn
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: S3a · подтверждение хода · нарушен бюджет задержки p99
+              description: За 1 ч и за 5 мин более 6% ходов без корректного ответа за 350 мс. Проверьте путь gateway → game → PostgreSQL.
+  - name: Короткий всплеск и восстановление не вызывают page по одному окну
+    interval: 1m
+    input_series:
+      - series: 'istio_requests_total{poker_source="edge",scenario="S3a",response_code="200"}'
+        values: '0+100x55 5598+98x4 5990+0x9 6090+100x4'
+      - series: 'istio_requests_total{poker_source="edge",scenario="S3a",response_code="503"}'
+        values: '0+0x55 2+2x4 110+100x9 1010+0x5'
+      - series: 'istio_request_duration_milliseconds_bucket{poker_source="edge",scenario="S3a",response_code="200",le="350"}'
+        values: '0+100x55 5580+80x4 5900+0x9 6000+100x4'
+    alert_rule_test:
+      - {eval_time: 60m, alertname: PokerS3aAvailabilityBurn, exp_alerts: []}
+      - {eval_time: 60m, alertname: PokerS3aLatencyBurn, exp_alerts: []}
+      - {eval_time: 75m, alertname: PokerS3aAvailabilityBurn, exp_alerts: []}
+      - {eval_time: 75m, alertname: PokerS3aLatencyBurn, exp_alerts: []}
+  - name: Только ошибки, без единого успешного ряда
+    interval: 1m
+    input_series:
+      - series: 'istio_requests_total{poker_source="edge",scenario="S3a",response_code="504"}'
+        values: '0+10x5'
+    promql_expr_test:
+      - expr: poker:s3a_availability_bad:ratio5m
+        eval_time: 5m
+        exp_samples: [{labels: 'poker:s3a_availability_bad:ratio5m', value: 1}]
+      - expr: poker:s3a_latency_bad:ratio5m
+        eval_time: 5m
+        exp_samples: [{labels: 'poker:s3a_latency_bad:ratio5m', value: 1}]
+  - name: Нет запросов
+    interval: 1m
+    input_series:
+      - series: 'istio_requests_total{poker_source="edge",scenario="S3a",response_code="200"}'
+        values: '10+0x5'
+    promql_expr_test:
+      - {expr: 'poker:s3a_availability_bad:ratio30d', eval_time: 5m, exp_samples: []}
+      - {expr: 'poker:s3a_latency_bad:ratio24h', eval_time: 5m, exp_samples: []}

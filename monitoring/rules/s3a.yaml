@@ -1,0 +1,69 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: poker-s3a
+  namespace: monitoring
+  labels: {release: monitoring}
+spec:
+  groups:
+    - name: poker.s3a
+      interval: 1m
+      rules:
+        - record: poker:s3a_availability_bad:ratio30d
+          expr: |
+            1 - (
+              (sum(rate(istio_requests_total{poker_source="edge",scenario="S3a",response_code=~"200|409"}[30d])) or vector(0))
+              /
+              (sum(rate(istio_requests_total{poker_source="edge",scenario="S3a",response_code!~"400|401|403|404|410"}[30d])) > 0)
+            )
+        - record: poker:s3a_availability_bad:ratio1h
+          expr: |
+            1 - (
+              (sum(rate(istio_requests_total{poker_source="edge",scenario="S3a",response_code=~"200|409"}[1h])) or vector(0))
+              /
+              (sum(rate(istio_requests_total{poker_source="edge",scenario="S3a",response_code!~"400|401|403|404|410"}[1h])) > 0)
+            )
+        - record: poker:s3a_availability_bad:ratio5m
+          expr: |
+            1 - (
+              (sum(rate(istio_requests_total{poker_source="edge",scenario="S3a",response_code=~"200|409"}[5m])) or vector(0))
+              /
+              (sum(rate(istio_requests_total{poker_source="edge",scenario="S3a",response_code!~"400|401|403|404|410"}[5m])) > 0)
+            )
+        - record: poker:s3a_latency_bad:ratio24h
+          expr: |
+            1 - (
+              (sum(rate(istio_request_duration_milliseconds_bucket{poker_source="edge",scenario="S3a",response_code=~"200|409",le=~"350([.]0)?"}[24h])) or vector(0))
+              /
+              (sum(rate(istio_requests_total{poker_source="edge",scenario="S3a",response_code!~"400|401|403|404|410"}[24h])) > 0)
+            )
+        - record: poker:s3a_latency_bad:ratio1h
+          expr: |
+            1 - (
+              (sum(rate(istio_request_duration_milliseconds_bucket{poker_source="edge",scenario="S3a",response_code=~"200|409",le=~"350([.]0)?"}[1h])) or vector(0))
+              /
+              (sum(rate(istio_requests_total{poker_source="edge",scenario="S3a",response_code!~"400|401|403|404|410"}[1h])) > 0)
+            )
+        - record: poker:s3a_latency_bad:ratio5m
+          expr: |
+            1 - (
+              (sum(rate(istio_request_duration_milliseconds_bucket{poker_source="edge",scenario="S3a",response_code=~"200|409",le=~"350([.]0)?"}[5m])) or vector(0))
+              /
+              (sum(rate(istio_requests_total{poker_source="edge",scenario="S3a",response_code!~"400|401|403|404|410"}[5m])) > 0)
+            )
+        - alert: PokerS3aAvailabilityBurn
+          expr: |
+            poker:s3a_availability_bad:ratio1h > 14.4 * 0.0005
+            and poker:s3a_availability_bad:ratio5m > 14.4 * 0.0005
+          labels: {severity: page}
+          annotations:
+            summary: S3a · подтверждение хода · быстро падает доступность
+            description: За 1 ч и за 5 мин доля ошибок выше 0,72%. Проверьте 429, 5xx и таймауты на входном шлюзе.
+        - alert: PokerS3aLatencyBurn
+          expr: |
+            poker:s3a_latency_bad:ratio1h > 6 * 0.01
+            and poker:s3a_latency_bad:ratio5m > 6 * 0.01
+          labels: {severity: page}
+          annotations:
+            summary: S3a · подтверждение хода · нарушен бюджет задержки p99
+            description: За 1 ч и за 5 мин более 6% ходов без корректного ответа за 350 мс. Проверьте путь gateway → game → PostgreSQL.

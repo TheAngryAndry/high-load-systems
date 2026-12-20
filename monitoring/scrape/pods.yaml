@@ -1,0 +1,33 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: poker
+  namespace: monitoring
+  labels: {release: monitoring}
+spec:
+  namespaceSelector:
+    matchNames: [poker]
+  selector:
+    matchLabels: {poker-metrics: "true"}
+  podMetricsEndpoints:
+    - {port: metrics, path: /metrics, interval: 15s, scrapeTimeout: 5s}
+    - {port: http-envoy-prom, path: /stats/prometheus, interval: 15s, scrapeTimeout: 5s}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: poker-edge
+  namespace: monitoring
+  labels: {release: monitoring}
+spec:
+  namespaceSelector:
+    matchNames: [istio-ingress]
+  selector:
+    matchLabels: {istio: ingressgateway}
+  podMetricsEndpoints:
+    - port: http-envoy-prom
+      path: /stats/prometheus
+      interval: 15s
+      scrapeTimeout: 5s
+      relabelings:
+        - {targetLabel: poker_source, replacement: edge}

@@ -1,0 +1,43 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: poker-dev, namespace: argocd}
+spec:
+  project: poker-dev
+  destination: {server: https://poker-dev.example.invalid, namespace: poker}
+  source:
+    repoURL: https://github.com/TheAngryAndry/high-load-systems.git
+    targetRevision: main
+    path: deploy/poker
+    helm:
+      releaseName: poker
+      valueFiles: [values-dev.yaml]
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: poker-metrics-dev, namespace: argocd}
+spec:
+  project: poker-metrics
+  destination: {server: https://poker-dev.example.invalid, namespace: monitoring}
+  source:
+    repoURL: https://github.com/TheAngryAndry/high-load-systems.git
+    targetRevision: main
+    path: monitoring
+    directory: {recurse: true}
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: poker-edge-dev, namespace: argocd}
+spec:
+  project: poker-edge
+  destination: {server: https://poker-dev.example.invalid, namespace: istio-ingress}
+  source:
+    repoURL: https://github.com/TheAngryAndry/high-load-systems.git
+    targetRevision: main
+    path: deploy/telemetry
+    directory: {recurse: true}
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
