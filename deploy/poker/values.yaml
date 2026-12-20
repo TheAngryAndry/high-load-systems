@@ -2,3 +2,55 @@ global:
   prod: false
   registry: registry.example.com/poker
   tag: "1.0.0"
+edgeHost: poker.example.invalid
+# ДЗ 2. Одна строка задаёт внешний и внутренний участки одной операции.
+routes:
+  - {id: 2a, edge: "1a", method: POST, uri: {exact: "/v1/accounts"}, outer: 800ms, inner: 640ms}
+  - {id: 2b, edge: "1b", method: POST, uri: {exact: "/v1/session"}, outer: 800ms, inner: 640ms}
+  - {id: 2c, edge: "1c", method: DELETE, uri: {exact: "/v1/session"}, outer: 800ms, inner: 640ms}
+  - {id: 2d, edge: "1d", method: GET, uri: {exact: "/v1/lobby"}, outer: 600ms, inner: 450ms}
+  - {id: 2e, edge: "1e", method: GET, uri: {exact: "/v1/lessons"}, outer: 600ms, inner: 450ms}
+  - {id: 2f, edge: "1f", method: POST, uri: {exact: "/v1/tables/commands"}, outer: 800ms, inner: 640ms}
+  - {id: 2g, edge: "1g", method: POST, uri: {exact: "/v1/training"}, outer: 800ms, inner: 640ms}
+  - {id: 2h, edge: "1h", method: POST, uri: {exact: "/v1/actions"}, outer: 350ms, inner: 230ms}
+  - {id: 2i, edge: "1i", method: POST, uri: {exact: "/v1/connections"}, outer: 1500ms, inner: 960ms}
+  - {id: 2j, edge: "1j", method: GET, uri: {exact: "/v1/balance"}, outer: 800ms, inner: 640ms}
+  - {id: 2k, edge: "1k", method: GET, uri: {exact: "/v1/ledger"}, outer: 800ms, inner: 640ms}
+  - {id: 2l, edge: "1l", method: GET, uri: {exact: "/v1/history"}, outer: 800ms, inner: 640ms}
+  - {id: 2m, edge: "1m", method: GET, uri: {regex: "^/v1/history/[^/]+$"}, outer: 800ms, inner: 640ms}
+  - {id: 2n, edge: "1n", method: GET, uri: {regex: "^/v1/purchases/[^/]+$"}, outer: 800ms, inner: 640ms}
+  - {id: 2o, edge: "1o", method: GET, uri: {exact: "/v1/progress"}, outer: 800ms, inner: 640ms}
+  - {id: 2p, edge: "1p", method: POST, uri: {exact: "/v1/progress"}, outer: 800ms, inner: 640ms}
+  - {id: 2q, edge: "1q", method: DELETE, uri: {exact: "/v1/progress"}, outer: 800ms, inner: 640ms}
+  - {id: 2r, edge: "1r", method: POST, uri: {exact: "/v1/grants"}, outer: 800ms, inner: 640ms}
+  - {id: 2s, edge: "1s", method: POST, uri: {exact: "/v1/transfers"}, outer: 800ms, inner: 640ms}
+  - {id: 2t, edge: "1t", method: GET, uri: {exact: "/v1/packages"}, outer: 800ms, inner: 640ms}
+  - {id: 2u, edge: "1u", method: POST, uri: {exact: "/v1/purchases"}, outer: 800ms, inner: 640ms}
+  - {id: 2v, edge: "1v", method: POST, uri: {exact: "/v1/ads"}, outer: 800ms, inner: 640ms}
+  - {id: 2w, edge: "1w", method: POST, uri: {exact: "/v1/explanations"}, outer: 30000ms, inner: 29700ms}
+  - {id: 2x, edge: "1x", method: DELETE, uri: {regex: "^/v1/explanations/[^/]+$"}, outer: 800ms, inner: 700ms}
+  - {id: 2y, edge: "1y", method: POST, uri: {exact: "/v1/moderation"}, outer: 800ms, inner: 640ms}
+  - {id: 2z, edge: "1z", method: POST, uri: {regex: "^/v1/tables/[^/]+/drain$"}, outer: 800ms, inner: 640ms}
+  - {id: 2aa, edge: "1aa", method: GET, uri: {exact: "/v1/audit"}, outer: 800ms, inner: 640ms}
+  - {id: 2ab, edge: "1ab", method: POST, uri: {exact: "/v1/telemetry"}, outer: 800ms, inner: 640ms}
+  - {id: 2ac, edge: "1ac", method: GET, uri: {exact: "/v1/events"}}
+  - {id: 2af, edge: "17", method: POST, uri: {exact: "/v1/callbacks/payment"}, outer: 800ms, inner: 640ms}
+  - {id: 2ag, edge: "19", method: POST, uri: {exact: "/v1/callbacks/ad"}, outer: 800ms, inner: 640ms}
+internal:
+  game:
+    # Execute с остатком 151–450 мс возможен только для lifecycle. Иначе короткий предел.
+    - id: 5e
+      uri: {exact: /poker.game.v1.Game/Execute}
+      headers:
+        x-deadline-ms: {regex: '^(15[1-9]|1[6-9][0-9]|[23][0-9]{2}|4[0-4][0-9]|450)$'}
+      timeout: 450ms
+    - {id: 5a, uri: {exact: /poker.game.v1.Game/Execute}, timeout: 150ms}
+    - {id: 5b, uri: {exact: /poker.game.v1.Game/RestoreTable}, timeout: 650ms}
+    - {id: 5c, uri: {exact: /poker.game.v1.Game/Subscribe}}
+    - {id: "8", uri: {exact: /poker.game.v1.Game/GetTrainingView}, timeout: 100ms}
+  coach:
+    - {id: 7a, uri: {exact: /poker.coach.v1.Coach/Explain}, timeout: 29300ms}
+    - {id: 7b, uri: {exact: /poker.coach.v1.Coach/Cancel}, timeout: 600ms}
+  inference:
+    - {id: 10a, uri: {exact: /v1/generations}, timeout: 28000ms}
+    - {id: 10b, method: DELETE, uri: {regex: '^/v1/generations/[^/]+$'}, timeout: 400ms}

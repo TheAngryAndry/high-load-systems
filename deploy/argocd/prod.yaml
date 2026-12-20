@@ -1,0 +1,44 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: poker-prod, namespace: argocd}
+spec:
+  project: poker-prod
+  destination: {server: https://poker-prod.example.invalid, namespace: poker}
+  source:
+    repoURL: https://github.com/TheAngryAndry/high-load-systems.git
+    targetRevision: main
+    path: deploy/poker
+    helm:
+      releaseName: poker
+      valueFiles: [values-prod.yaml]
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: poker-gateway
+      jsonPointers: [/spec/replicas]
+  syncPolicy:
+    syncOptions: [RespectIgnoreDifferences=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: poker-metrics-prod, namespace: argocd}
+spec:
+  project: poker-metrics
+  destination: {server: https://poker-prod.example.invalid, namespace: monitoring}
+  source:
+    repoURL: https://github.com/TheAngryAndry/high-load-systems.git
+    targetRevision: main
+    path: monitoring
+    directory: {recurse: true}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: poker-edge-prod, namespace: argocd}
+spec:
+  project: poker-edge
+  destination: {server: https://poker-prod.example.invalid, namespace: istio-ingress}
+  source:
+    repoURL: https://github.com/TheAngryAndry/high-load-systems.git
+    targetRevision: main
+    path: deploy/telemetry
+    directory: {recurse: true}

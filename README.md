@@ -7,9 +7,17 @@
 | ДЗ 1 | [Требования, сценарии и нагрузка](docs/1-requirements.md) | [PDF](DZ1.pdf) · [Условия](docs/homework/hw-1.md) | [PR №2](https://github.com/TheAngryAndry/high-load-systems/pull/2) |
 | ДЗ 2 | [Архитектура, контракты, SLO](docs/2-architecture.md) | [PDF](DZ2.pdf) · [Критерии](docs/homework/hw-2.md) | [PR №3](https://github.com/TheAngryAndry/high-load-systems/pull/3) |
 | ДЗ 3 | [Платформа и расчёты](docs/3-platform.md) · [Схема prod](docs/diagrams/deployment.svg) | [PDF](DZ3.pdf) · [Критерии](docs/homework/hw-3.md) | Проверено локально 14 декабря 2026 года |
-| ДЗ 4 | Условия пока не получены | — | — |
+| ДЗ 4 | [Трафик, доставка и наблюдаемость](docs/4-operations.md) | [PDF](DZ4.pdf) · [Критерии](docs/homework/hw-4.md) | Проверено локально 20 декабря 2026 года |
 
 Приложение ещё не реализовано. Ресурсы и производительность рассчитаны по модели нагрузки. Облако, платежи и GPU не подключались.
+
+## ДЗ 4. Проверка эксплуатации
+
+[Маршруты Istio](deploy/poker/templates/) · [Argo CD](deploy/argocd/) · [Метрики и алерты S3a](monitoring/). Скрипт проверяет dev и prod, включая изменённую платформу ДЗ 3. Нужны [инструменты из отчёта](docs/4-operations.md#5-локальная-проверка) и доступ к публичным архивам и реестрам. Кластер не нужен.
+
+```bash
+bash scripts/check_hw4.sh
+```
 
 ## ДЗ 3. Проверка платформы
 

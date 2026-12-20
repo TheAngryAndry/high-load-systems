@@ -1,0 +1,19 @@
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: poker-edge
+  namespace: istio-ingress
+spec:
+  selector:
+    matchLabels: {istio: ingressgateway}
+  metrics:
+    - providers: [{name: prometheus}]
+      overrides:
+        - match: {metric: REQUEST_COUNT}
+          tagOverrides:
+            scenario:
+              value: 'request.method == "POST" && request.url_path == "/v1/actions" ? "S3a" : "other"'
+        - match: {metric: REQUEST_DURATION}
+          tagOverrides:
+            scenario:
+              value: 'request.method == "POST" && request.url_path == "/v1/actions" ? "S3a" : "other"'

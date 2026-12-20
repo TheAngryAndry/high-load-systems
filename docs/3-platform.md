@@ -2,6 +2,8 @@
 
 [Условия](../DZ3.pdf) · [Исходник C4 Deployment для prod](diagrams/deployment.puml) · [Решение о размещении](adr/0005-hw3-deployment.md) · [ДЗ 2](2-architecture.md)
 
+> Здесь сохранён проект на момент ДЗ 3, включая схему и результаты проверок. В [ДЗ 4](4-operations.md) внешний TLS перенесён с HAProxy на Istio Gateway, для inference используется HTTP внутри mTLS, срок хранения метрик prod увеличен до 32 суток.
+
 | Окружение | Зоны | CPU-узлы | GPU-узлы | Суммарные requests с резервом |
 | --- | ---: | ---: | ---: | ---: |
 | dev | 1 | 1 | 1 | 7,6 CPU / 37 632 МиБ |
@@ -15,7 +17,7 @@
 
 [Профиль ДЗ 1](1-requirements.md#5-профиль-нагрузки) задаёт 30 000 PvP-соединений, 4 000 столов и ещё 100 учебных сессий с ботами. Для [SLO D1–D6, G1, P1](2-architecture.md#согласованность-свежесть-нагрузка-и-сохранность) выбираем Yandex Cloud ru-central1, подсети 10.40.0.0/24, 10.40.1.0/24 и 10.40.2.0/24 соответственно в a, b и d, региональный control plane. Все собственные данные и модель остаются в РФ. Две зоны должны продолжать работу с RPO 0 и RTO ≤60 с. Для потери региона нужна независимая площадка в РФ, поэтому тёплая копия и S3 размещены в [Selectel ru-3, Санкт-Петербург](https://docs.selectel.ru/en/s3/about/s3-availability-by-location/). В dev отдельная VPC и одна зона a, без DR-реплики, бакет для тестовых копий также в ru-3.
 
-[Terraform](../infra/terraform/main.tf) задаёт группы, NAT для исходящих соединений, IAM и правила доступа. Облачный контроллер Kubernetes выделяет публичный IP и NLB для Service типа LoadBalancer релиза istio-ingressgateway. TCP 443 → NodePort 30443 → Envoy → [TLS passthrough](../deploy/poker/templates/route.yaml) → ingress:8443. HAProxy завершает TLS и передаёт HTTP, WebSocket и SSE на poker-gateway:8080. Здесь же проходят подписанные callbacks оплаты и рекламы. Статика React выполняется в браузере, её сборку раздаёт образ ingress. У внешних провайдеров нет подов проекта.
+[Terraform](../infra/terraform/main.tf) задаёт группы, NAT для исходящих соединений, IAM и правила доступа. Облачный контроллер Kubernetes выделяет публичный IP и NLB для Service типа LoadBalancer релиза istio-ingressgateway. TCP 443 → NodePort 30443 → Envoy → TLS passthrough → ingress:8443. HAProxy завершает TLS и передаёт HTTP, WebSocket и SSE на poker-gateway:8080. Здесь же проходят подписанные callbacks оплаты и рекламы. Статика React выполняется в браузере, её сборку раздаёт образ ingress. У внешних провайдеров нет подов проекта.
 
 Сервисы доступны по DNS в namespace poker. Gateway подключается к poker-game:9000 и poker-coach:9001 по gRPC, coach получает разрешённую проекцию от game и вызывает poker-inference:8443 по HTTPS. Боты работают внутри game. Внешнего LLM API нет. Worker не принимает клиентский трафик. На нём лежат публикация outbox, проекции, сверка провайдеров, копии и проверка retention. Подключения к данным описаны в STORAGE. Сохраняются [таймауты ДЗ 2](2-architecture.md#6-budget-задержки-и-повторы), включая p99 ACK 350 мс, рассылки 400 мс и восстановления 1 500 мс. Дополнительный переход через Envoy входит в существующий бюджет ingress. Требуется измерить его вклад, включая длинные соединения.
 

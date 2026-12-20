@@ -24,9 +24,11 @@ prometheusOperator:
 prometheus:
   enabled: true
   prometheusSpec:
+    alertingEndpoints:
+      - {namespace: monitoring, name: alertmanager, port: web, apiVersion: v2}
     nodeSelector:
       pool: cpu
-    retention: 7d
+    retention: 32d
     retentionSize: 80GB
     resources:
       requests:

@@ -1,3 +1,4 @@
+edgeHost: poker.example.invalid
 global:
   prod: true
 ingress: {replicas: 3, port: 8443, cpu: 1000, mib: 1024}

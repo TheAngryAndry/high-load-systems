@@ -1,0 +1,58 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: {name: poker-dev, namespace: argocd}
+spec:
+  sourceRepos: [https://github.com/TheAngryAndry/high-load-systems.git]
+  destinations:
+    - {server: https://poker-dev.example.invalid, namespace: poker}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: "", kind: Service}
+    - {group: "apps", kind: Deployment}
+    - {group: "networking.istio.io", kind: Gateway}
+    - {group: "networking.istio.io", kind: VirtualService}
+    - {group: "networking.istio.io", kind: DestinationRule}
+    - {group: "security.istio.io", kind: PeerAuthentication}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: {name: poker-prod, namespace: argocd}
+spec:
+  sourceRepos: [https://github.com/TheAngryAndry/high-load-systems.git]
+  destinations:
+    - {server: https://poker-prod.example.invalid, namespace: poker}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: "", kind: Service}
+    - {group: "apps", kind: Deployment}
+    - {group: "networking.istio.io", kind: Gateway}
+    - {group: "networking.istio.io", kind: VirtualService}
+    - {group: "networking.istio.io", kind: DestinationRule}
+    - {group: "security.istio.io", kind: PeerAuthentication}
+    - {group: "autoscaling", kind: HorizontalPodAutoscaler}
+    - {group: "policy", kind: PodDisruptionBudget}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: {name: poker-metrics, namespace: argocd}
+spec:
+  sourceRepos: [https://github.com/TheAngryAndry/high-load-systems.git]
+  destinations:
+    - {server: https://poker-dev.example.invalid, namespace: monitoring}
+    - {server: https://poker-prod.example.invalid, namespace: monitoring}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: "monitoring.coreos.com", kind: PodMonitor}
+    - {group: "monitoring.coreos.com", kind: PrometheusRule}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: {name: poker-edge, namespace: argocd}
+spec:
+  sourceRepos: [https://github.com/TheAngryAndry/high-load-systems.git]
+  destinations:
+    - {server: https://poker-dev.example.invalid, namespace: istio-ingress}
+    - {server: https://poker-prod.example.invalid, namespace: istio-ingress}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: "telemetry.istio.io", kind: Telemetry}
