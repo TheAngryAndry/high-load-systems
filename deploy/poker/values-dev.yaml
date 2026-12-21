@@ -1,0 +1,9 @@
+edgeHost: dev.poker.example.invalid
+global:
+  prod: false
+ingress: {replicas: 1, port: 8443, cpu: 250, mib: 256}
+gateway: {replicas: 1, port: 8080, cpu: 500, mib: 512}
+game: {replicas: 1, port: 9000, cpu: 500, mib: 512}
+coach: {replicas: 1, port: 9001, cpu: 250, mib: 256}
+worker: {replicas: 1, cpu: 500, mib: 1024}
+inference: {replicas: 1, port: 8443, cpu: 4000, mib: 32768}

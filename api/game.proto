@@ -1,0 +1,75 @@
+syntax = "proto3";
+package poker.game.v1;
+
+// game: Rust/Tonic, mTLS; account_id устанавливает gateway после проверки сессии.
+// IDs — UUID; chips/versions <= 2^53-1. Неизвестные enum и превышение размера отклоняются.
+// Metadata: traceparent, x-deadline-ms; идентификатор аккаунта из тела клиента не доверенный.
+// Ошибки: INVALID_ARGUMENT, UNAUTHENTICATED, PERMISSION_DENIED, NOT_FOUND,
+// FAILED_PRECONDITION (правила/недостаточно средств/истёкший ход), ABORTED
+// (устаревшие epoch/version), ALREADY_EXISTS (ключ с другим телом),
+// RESOURCE_EXHAUSTED, UNAVAILABLE, DEADLINE_EXCEEDED.
+// После UNAVAILABLE/DEADLINE_EXCEEDED допустим отдельный повтор с тем же request_id;
+// автоматических повторов внутри бюджета хода нет. Сохранённый результат проверяется
+// до текущего turn/version, поэтому потерянный ACK не приводит ко второму действию.
+service Game {
+  // x-scenarios: S2,S3; ключ=(account_id,request_id), hash включает всю команду.
+  rpc Execute(Command) returns (CommandResult);
+  // x-scenarios: S4; чтение с актуальным epoch, не более 4 параллельных вызовов/аккаунт.
+  rpc RestoreTable(RestoreRequest) returns (VisibleTable);
+  // x-scenarios: S3,S4; replay+live от after_version, без пропуска при подписке.
+  // Каждое событие персонализировано по account_id. Переполнение -> RESOURCE_EXHAUSTED,
+  // затем restore, без молчаливого пропуска. Буфер не более 256 событий.
+  rpc Subscribe(SubscribeRequest) returns (stream TableEvent);
+  // x-scenarios: S3; вызывающий coach; только training, проверка владельца и версии.
+  rpc GetTrainingView(ViewRequest) returns (TrainingView);
+}
+enum CommandKind {
+  COMMAND_UNSPECIFIED = 0;
+  JOIN = 1; TOPUP = 2; LEAVE = 3; SIT_OUT = 4; RESUME = 5;
+  CREATE_TRAINING = 6; PAUSE = 7; RESET = 8; CLOSE = 9; ACT = 10; DRAIN = 11;
+}
+enum Action { ACTION_UNSPECIFIED = 0; FOLD = 1; CHECK = 2; CALL = 3; BET = 4; RAISE = 5; ALL_IN = 6; }
+message Command {
+  string request_id = 1; string account_id = 2; string table_id = 3;
+  uint64 connection_epoch = 4; uint64 expected_version = 5;
+  CommandKind kind = 6; uint64 chips = 7; string hand_id = 8;
+  uint64 turn_id = 9; Action action = 10; uint64 raise_to = 11;
+  string lesson_id = 12; uint32 bot_count = 13; string difficulty = 14;
+  // Административные права подтверждаются отдельной mTLS-ролью, не полем запроса.
+}
+message CommandResult {
+  string request_id = 1; string table_id = 2; uint64 version = 3;
+  bool pending_exit = 4; uint64 wallet_version = 5;
+  string lesson_id = 6; string expires_at = 7;
+}
+message RestoreRequest { string account_id = 1; string table_id = 2; uint64 connection_epoch = 3; }
+message SubscribeRequest { string account_id = 1; string table_id = 2; uint64 connection_epoch = 3; uint64 after_version = 4; }
+message ViewRequest { string account_id = 1; string table_id = 2; uint64 state_version = 3; }
+message Seat {
+  uint32 seat = 1; string player_id = 2; uint64 stack = 3; uint64 bet = 4;
+  string state = 5; repeated string revealed_cards = 6; // Только раскрытые по правилам карты.
+}
+message LegalAction { Action kind = 1; uint64 min_raise_to = 2; uint64 max_raise_to = 3; uint64 call_chips = 4; }
+message VisibleTable {
+  string table_id = 1; string hand_id = 2; uint64 version = 3; uint64 turn_id = 4;
+  string mode = 5; string phase = 6; repeated Seat seats = 7; // <=6
+  repeated string own_cards = 8; repeated string board = 9; // <=2, <=5
+  repeated uint64 pots = 10; repeated LegalAction legal_actions = 11;
+  string deadline_at = 12; // Пусто для training. Колода/seed/чужие скрытые карты отсутствуют.
+}
+message TableEvent {
+  string event_id = 1; string table_id = 2; uint64 previous_version = 3;
+  uint64 version = 4; string hand_id = 5; uint64 turn_id = 6;
+  int32 actor_seat = 7; string action = 8; repeated string own_cards = 9;
+  repeated string board = 10; repeated uint64 stacks = 11;
+  repeated uint64 bets = 12; repeated uint64 pots = 13;
+  repeated LegalAction legal_actions = 14; string emitted_at = 15;
+}
+message TrainingView {
+  VisibleTable table = 1; string lesson_id = 2;
+  uint64 call_chips = 3; uint64 pot_after_call = 4;
+  // Точная дробь из движка; нулевой знаменатель означает неприменимость.
+  uint64 pot_odds_numerator = 5; uint64 pot_odds_denominator = 6;
+  repeated VisibleAction public_history = 7; // Не более 64 видимых действий.
+}
+message VisibleAction { uint64 version = 1; uint32 seat = 2; Action action = 3; uint64 chips = 4; }

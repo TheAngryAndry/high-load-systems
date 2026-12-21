@@ -1,0 +1,11 @@
+apiVersion: v2
+name: poker
+version: 0.1.0
+type: application
+dependencies:
+  - {name: process, alias: ingress, version: 0.1.0}
+  - {name: process, alias: gateway, version: 0.1.0}
+  - {name: process, alias: game, version: 0.1.0}
+  - {name: process, alias: coach, version: 0.1.0}
+  - {name: process, alias: worker, version: 0.1.0}
+  - {name: process, alias: inference, version: 0.1.0}

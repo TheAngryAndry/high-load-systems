@@ -1,0 +1,45 @@
+crds:
+  enabled: true
+grafana:
+  enabled: false
+alertmanager:
+  enabled: false
+nodeExporter:
+  enabled: false
+kubeStateMetrics:
+  enabled: false
+prometheusOperator:
+  enabled: true
+  nodeSelector:
+    pool: cpu
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+  prometheusConfigReloader:
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+prometheus:
+  enabled: true
+  prometheusSpec:
+    alertingEndpoints:
+      - {namespace: monitoring, name: alertmanager, port: web, apiVersion: v2}
+    nodeSelector:
+      pool: cpu
+    retention: 32d
+    retentionSize: 80GB
+    resources:
+      requests:
+        cpu: 1500m
+        memory: 6144Mi
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: yc-network-ssd
+          accessModes:
+          - ReadWriteOnce
+          resources:
+            requests:
+              storage: 100Gi

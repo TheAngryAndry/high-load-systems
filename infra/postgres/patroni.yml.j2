@@ -1,0 +1,47 @@
+scope: poker
+name: {{ inventory_hostname }}
+restapi:
+  listen: {{ ansible_host }}:8008
+  connect_address: {{ ansible_host }}:8008
+  authentication:
+    username: patroni
+    password: {{ patroni_password | to_json }}
+etcd3:
+  host: 127.0.0.1:2379
+bootstrap:
+  dcs:
+    ttl: 20
+    loop_wait: 5
+    retry_timeout: 5
+    synchronous_mode: {{ 'true' if groups.local_pg | length > 1 else 'false' }}
+    synchronous_mode_strict: true
+    synchronous_node_count: 1
+    postgresql:
+      use_pg_rewind: true
+      parameters:
+        synchronous_commit: 'on'
+        wal_level: replica
+        max_wal_senders: 16
+        wal_keep_size: {{ '96GB' if groups.local_pg | length > 1 else '1GB' }}
+        ssl: 'on'
+        ssl_cert_file: /etc/pg-tls/server.crt
+        ssl_key_file: /etc/pg-tls/server.key
+  initdb: [data-checksums]
+  pg_hba:
+    - local all all peer
+    - hostssl replication replicator 10.0.0.0/8 scram-sha-256
+    - hostssl all all 10.0.0.0/8 scram-sha-256
+postgresql:
+  listen: 0.0.0.0:5432
+  connect_address: {{ ansible_host }}:5432
+  data_dir: {{ pg_data }}
+  bin_dir: {{ pg_bin }}
+  authentication:
+    replication:
+      username: replicator
+      password: {{ replication_password | to_json }}
+      sslmode: verify-full
+      sslrootcert: /etc/pg-tls/ca.crt
+    superuser:
+      username: postgres
+      password: {{ postgres_password | to_json }}

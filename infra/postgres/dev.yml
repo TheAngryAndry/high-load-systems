@@ -1,0 +1,5 @@
+all:
+  children:
+    local_pg:
+      hosts:
+        pg0: {ansible_host: 10.40.0.10, devices: [/dev/disk/by-id/virtio-pgdata0]}

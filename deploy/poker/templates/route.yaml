@@ -1,0 +1,44 @@
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: poker-edge
+spec:
+  selector: {istio: ingressgateway}
+  servers:
+    - port: {number: 443, name: https, protocol: HTTPS}
+      tls: {mode: SIMPLE, credentialName: poker-edge-tls}
+      hosts: [{{ .Values.edgeHost | quote }}]
+{{- range $edge := list true false }}
+{{- $service := ternary "ingress" "gateway" $edge }}
+{{- $host := printf "%s-%s.%s.svc.cluster.local" $.Release.Name $service $.Release.Namespace }}
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: poker-{{ ternary "edge" "gateway" $edge }}
+spec:
+  hosts: [{{ ternary $.Values.edgeHost $host $edge | quote }}]
+  gateways: [{{ ternary "poker-edge" "mesh" $edge }}]
+  http:
+    {{- range $.Values.routes }}
+    - name: op-{{ ternary .edge .id $edge }}
+      match:
+        - method: {exact: {{ .method }}}
+          uri: {{ .uri | toJson }}
+      {{- if .outer }}
+      timeout: {{ ternary .outer .inner $edge }}
+      {{- end }}
+      retries: {attempts: 0}
+      route:
+        - destination: {host: {{ $host }}, port: {number: {{ (index $.Values $service).port }}}}
+    {{- end }}
+    {{- if $edge }}
+    - name: web
+      match:
+        - method: {exact: GET}
+      timeout: 2s
+      retries: {attempts: 0}
+      route:
+        - destination: {host: {{ $host }}, port: {number: {{ $.Values.ingress.port }}}}
+    {{- end }}
+{{- end }}

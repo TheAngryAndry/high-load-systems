@@ -1,0 +1,29 @@
+syntax = "proto3";
+package poker.coach.v1;
+// coach: Rust/Tonic. mTLS только для gateway; текст <=2048 символов UTF-8.
+// Нет RPC изменения игры. Принимается только собственный учебный контекст.
+// Ошибки до первого текста: INVALID_ARGUMENT, UNAUTHENTICATED, PERMISSION_DENIED,
+// NOT_FOUND, ABORTED (устаревшее состояние), ALREADY_EXISTS (ID с другим телом),
+// RESOURCE_EXHAUSTED (одна активная генерация/аккаунт; 6/min; ограниченная очередь),
+// UNAVAILABLE, DEADLINE_EXCEEDED. После первого текста — завершающий Chunk с error.
+// Автоповторов Explain нет. Тот же request_id присоединяется к существующему потоку
+// или возвращает сохранённый результат; повторной генерации нет. Хранение 30 суток.
+service Coach {
+  // x-scenarios: S3; поток объяснения; первый проверенный непустой текст определяет TTFT.
+  rpc Explain(ExplainRequest) returns (stream Chunk);
+  // x-scenarios: S3,S4; естественно идемпотентно, допустимо после завершения.
+  rpc Cancel(CancelRequest) returns (Cancelled);
+}
+enum Kind { KIND_UNSPECIFIED = 0; QUESTION = 1; HINT = 2; EXPLANATION = 3; REVIEW = 4; }
+message ExplainRequest {
+  string request_id = 1; string account_id = 2; string table_id = 3;
+  uint64 state_version = 4; Kind kind = 5; string text = 6;
+}
+message Chunk {
+  string request_id = 1; uint64 state_version = 2; uint64 sequence = 3;
+  string text = 4; bool done = 5;
+  // Пусто либо stale/cancelled/overloaded/timeout/invalid_output. Ошибка завершает поток.
+  string error = 6;
+}
+message CancelRequest { string request_id = 1; string account_id = 2; }
+message Cancelled { bool accepted = 1; }

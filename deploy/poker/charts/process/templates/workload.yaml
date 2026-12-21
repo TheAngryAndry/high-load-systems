@@ -1,0 +1,132 @@
+{{- $v := .Values -}}
+{{- $n := .Chart.Name -}}
+{{- $gpu := eq $n "inference" -}}
+{{- $name := printf "%s-%s" .Release.Name $n -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  {{- if not $v.max }}
+  replicas: {{ $v.replicas }}
+  {{- end }}
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 0
+  selector:
+    matchLabels: {app: {{ $name }}}
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}
+        version: {{ $v.global.tag | quote }}
+        poker-metrics: "true"
+        sidecar.istio.io/inject: "true"
+      annotations:
+        prometheus.istio.io/merge-metrics: "false"
+        sidecar.istio.io/nativeSidecar: "true"
+        sidecar.istio.io/proxyCPU: 100m
+        sidecar.istio.io/proxyMemory: 128Mi
+        proxy.istio.io/config: '{"holdApplicationUntilProxyStarts":true,"terminationDrainDuration":"10s"}'
+    spec:
+      terminationGracePeriodSeconds: 90
+      nodeSelector:
+        pool: {{ if $gpu }}gpu{{ else }}cpu{{ end }}
+      {{- if $gpu }}
+      tolerations:
+        - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
+      {{- end }}
+      {{- if $v.global.prod }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          labelSelector:
+            matchLabels: {app: {{ $name }}}
+      {{- end }}
+      containers:
+        - name: {{ $n }}
+          image: "{{ $v.global.registry }}/{{ $n }}:{{ $v.global.tag }}"
+          envFrom:
+            - secretRef: {name: {{ $name }}-config}
+          ports:
+            - {name: metrics, containerPort: 9090}
+            - {name: health, containerPort: 8090}
+            {{- if $v.port }}
+            - {name: traffic, containerPort: {{ $v.port }}}
+            {{- end }}
+          startupProbe:
+            httpGet: {path: /ready, port: health}
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet: {path: /ready, port: health}
+            periodSeconds: 2
+            failureThreshold: 1
+          livenessProbe:
+            httpGet: {path: /live, port: health}
+            periodSeconds: 10
+          lifecycle:
+            preStop:
+              httpGet: {path: /drain, port: health}
+          resources:
+            requests:
+              cpu: {{ $v.cpu }}m
+              memory: {{ $v.mib }}Mi
+              {{- if $gpu }}
+              nvidia.com/gpu: "1"
+              {{- end }}
+            limits:
+              cpu: {{ mul $v.cpu 2 }}m
+              memory: {{ mul $v.mib 2 }}Mi
+              {{- if $gpu }}
+              nvidia.com/gpu: "1"
+              {{- end }}
+{{- if $v.port }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  selector: {app: {{ $name }}}
+  ports:
+    - name: {{ if or (eq $n "game") (eq $n "coach") }}grpc{{ else }}http{{ end }}
+      port: {{ $v.port }}
+      targetPort: traffic
+{{- end }}
+{{- if $v.global.prod }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app: {{ $name }}}
+{{- end }}
+{{- if $v.max }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: {{ $name }}}
+  minReplicas: {{ $v.replicas }}
+  maxReplicas: {{ $v.max }}
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - {type: Pods, value: 1, periodSeconds: 90}
+  metrics:
+    - type: ContainerResource
+      containerResource:
+        name: cpu
+        container: {{ $n }}
+        target: {type: Utilization, averageUtilization: 60}
+{{- end }}

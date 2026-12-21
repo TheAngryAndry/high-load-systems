@@ -1,0 +1,343 @@
+openapi: 3.1.1
+info:
+  title: payment-provider
+  version: 1.0.0
+  description: Требуемый интерфейс интеграции; конкретный провайдер ещё не выбран. Реальной интеграции нет. mTLS
+    + service token. При выборе провайдера адаптер обязан сохранить эти гарантии. operation_id — бессрочный ключ
+    создания; callbacks — ProviderEvent gateway с HMAC. GET проверяет серверный статус, не доверяет браузеру.
+servers:
+- url: https://provider.example.invalid
+security:
+- service: []
+paths:
+  /operations:
+    post:
+      operationId: createCheckout
+      x-scenarios:
+      - S5
+      summary: Создать checkout
+      responses:
+        '200':
+          description: Результат
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+        '400':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Create'
+  /operations/{operation_id}:
+    get:
+      operationId: getStatus
+      x-scenarios:
+      - S5
+      summary: Проверка или сверка подтверждений
+      responses:
+        '200':
+          description: Результат
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+        '400':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: operation_id
+        in: path
+        required: true
+        schema: &id001
+          type: string
+          format: uuid
+  /events:
+    get:
+      operationId: listEvents
+      x-scenarios:
+      - S5
+      summary: Проверка или сверка подтверждений
+      responses:
+        '200':
+          description: Результат
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Status'
+                    maxItems: 100
+                  next_cursor:
+                    type: string
+                    maxLength: 256
+                required:
+                - items
+                - next_cursor
+        '400':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Повтор допустим только 429 (Retry-After), 503, 504/обрыв с тем же operation_id; остальные
+            требуют исправления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 256
+      - name: since
+        in: query
+        required: true
+        schema: &id003
+          type: string
+          format: date-time
+components:
+  securitySchemes:
+    service:
+      type: http
+      scheme: bearer
+  schemas:
+    Create:
+      type: object
+      additionalProperties: false
+      properties:
+        operation_id: *id001
+        amount_minor: &id002
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        callback_url:
+          type: string
+          format: uri
+      required:
+      - operation_id
+      - amount_minor
+      - currency
+      - callback_url
+    Status:
+      type: object
+      additionalProperties: false
+      properties:
+        operation_id: *id001
+        provider_reference:
+          type: string
+          maxLength: 128
+        status:
+          type: string
+          enum:
+          - pending
+          - confirmed
+          - reversed
+        amount_minor: *id002
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        url:
+          type: string
+          format: uri
+        occurred_at: *id003
+      required:
+      - operation_id
+      - provider_reference
+      - status
+      - amount_minor
+      - currency
+      - url
+      - occurred_at
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          enum:
+          - INVALID_ARGUMENT
+          - UNAUTHENTICATED
+          - FORBIDDEN
+          - NOT_FOUND
+          - CONFLICT
+          - STALE_VERSION
+          - INSUFFICIENT_FUNDS
+          - TABLE_FULL
+          - LIMIT_EXCEEDED
+          - IDEMPOTENCY_MISMATCH
+          - EXPIRED
+          - RATE_LIMITED
+          - UNAVAILABLE
+          - DEADLINE_EXCEEDED
+        message:
+          type: string
+          maxLength: 512
+        request_id: *id001
+      required:
+      - code
+      - message
+      - request_id

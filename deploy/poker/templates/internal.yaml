@@ -1,0 +1,27 @@
+{{- range $service, $routes := .Values.internal }}
+{{- $host := printf "%s-%s.%s.svc.cluster.local" $.Release.Name $service $.Release.Namespace }}
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: poker-{{ $service }}
+spec:
+  hosts: [{{ $host }}]
+  gateways: [mesh]
+  http:
+    {{- range $routes }}
+    - name: op-{{ .id }}
+      match:
+        - method: {exact: {{ .method | default "POST" }}}
+          uri: {{ .uri | toJson }}
+          {{- with .headers }}
+          headers: {{ . | toJson }}
+          {{- end }}
+      {{- with .timeout }}
+      timeout: {{ . }}
+      {{- end }}
+      retries: {attempts: 0}
+      route:
+        - destination: {host: {{ $host }}, port: {number: {{ (index $.Values $service).port }}}}
+    {{- end }}
+{{- end }}

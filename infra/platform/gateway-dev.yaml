@@ -1,0 +1,20 @@
+podAnnotations:
+  prometheus.io/scrape: "false"
+  sidecar.istio.io/statsHistogramBuckets: '{"istio":[0.5,1,5,10,25,50,100,250,350,500,1000,2500,5000,10000,30000,60000,300000,600000,1800000,3600000]}'
+replicaCount: 1
+nodeSelector:
+  pool: cpu
+resources:
+  requests:
+    cpu: 250m
+    memory: 256Mi
+autoscaling:
+  enabled: false
+service:
+  type: LoadBalancer
+  ports:
+  - name: https
+    port: 443
+    targetPort: 443
+    nodePort: 30443
+    protocol: TCP
