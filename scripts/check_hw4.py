@@ -64,10 +64,21 @@ for crd in objects(crds, 'CustomResourceDefinition').values():
 # Все HTTP-операции проверяем по методу и пути, включая пути с идентификатором.
 links = json.loads(Path('docs/load-model.json').read_text())['links']
 routes = {}
-for name, vs in objects(apps, 'VirtualService').items():
+virtual_services = objects(apps, 'VirtualService')
+mapping = Path('docs/4-operations.md').read_text().split('### MAPPING', 1)[1].split('### POOL', 1)[0]
+documented = set(re.findall(r'`(poker-[a-z]+/[a-z0-9-]+)`', mapping))
+rendered = {f"{name}/{r['name']}" for name, vs in virtual_services.items() for r in vs['http']}
+assert rendered == documented, rendered ^ documented
+for name, vs in virtual_services.items():
     for route in vs['http']:
         assert route['retries'] == {'attempts': 0}
-        if route['name'] != 'web':
+        if route['name'] == 'web':
+            assert name == 'poker-edge' and route is vs['http'][-1]
+            assert route['match'] == [{'method': {'exact': 'GET'}}]
+            assert route['timeout'] == '2s'
+            assert route['route'] == [{'destination': {'host': 'poker-ingress.poker.svc.cluster.local',
+                                                       'port': {'number': 8443}}}]
+        else:
             routes[route['name'].removeprefix('op-')] = (name, route)
 expected = {r['id']: r for r in links if r['dst'] in ('ingress', 'gateway', 'game', 'coach', 'inference')
             and r['id'] not in ('1ad', '1ae', '2ad', '2ae', '5d')}
@@ -156,7 +167,7 @@ for app in objects(read(Path(f'deploy/argocd/{env}.yaml')), 'Application').value
     assert kinds == {(r['group'], r['kind']) for r in project['namespaceResourceWhitelist']}
     assert all(d['metadata'].get('namespace', 'poker') == app['destination']['namespace'] for d in docs)
 assert not sources
-print(env, len(routes), 'маршрутов, селекторы, сроки хранения и права Argo CD проверены')
+print(env, len(rendered), 'маршрута, селекторы, сроки хранения и права Argo CD проверены')
 
 # В стандартной группе kube-apiserver четыре записи с одним именем разделены по коду ответа.
 for name, spec in objects(monitor, 'PrometheusRule').items():
